@@ -179,12 +179,14 @@ describe('v2 guest session', () => {
         await wrapper.setProps({ state: state('complete', 'r02') });
         await flush(wrapper);
         expect(wrapper.findComponent(EventRoundResults).props()).toMatchObject({ cumulative: true, final: true });
-        expect(wrapper.text()).toContain('final standings');
+        expect(wrapper.find('h1').text()).toBe('Final standings');
+        expect(wrapper.findComponent(EventRoundPlay).exists()).toBe(false);
+        expect(wrapper.findComponent(EventGuessMap).exists()).toBe(false);
         expect(client.getReveal.mock.calls).toEqual([['fixture', 'r01'], ['fixture', 'r02']]);
         wrapper.destroy();
     });
 
-    it.each(['guessing', 'reveal', 'complete'])('restores round 2 on %s refresh with its own saved guess', async phase => {
+    it.each(['guessing', 'reveal'])('restores round 2 on %s refresh with its own saved guess', async phase => {
         const { wrapper, client } = fixture(state(phase, 'r02'), { getOwnGuess: jest.fn().mockResolvedValue({ lat: 3, lng: 4 }) });
         await flush(wrapper);
         expect(wrapper.findComponent(EventRoundPlay).props()).toMatchObject({
@@ -197,6 +199,23 @@ describe('v2 guest session', () => {
             expect(client.getReveal).toHaveBeenCalledWith('fixture', 'r02');
             expect(wrapper.findComponent(EventRoundResults).props('cumulative')).toBe(true);
         }
+        wrapper.destroy();
+    });
+
+    it('opens a completed game with final totals and no clue, guess or timing reads', async () => {
+        const finalReveal = reveal('r02');
+        const { wrapper, client } = fixture(state('complete', 'r02'), {
+            getReveal: jest.fn().mockResolvedValue(finalReveal),
+            getOwnGuess: jest.fn().mockReturnValue(new Promise(() => {})),
+        }, { full: true });
+        await flush(wrapper);
+        expect(wrapper.find('h1').text()).toBe('Final standings');
+        expect(wrapper.find('li').text()).toContain('100 total points');
+        expect(wrapper.findComponent(EventRoundPlay).exists()).toBe(false);
+        expect(client.getReveal).toHaveBeenCalledWith('fixture', 'r02');
+        expect(client.getClue).not.toHaveBeenCalled();
+        expect(client.getOwnGuess).not.toHaveBeenCalled();
+        expect(client.subscribeTiming).not.toHaveBeenCalled();
         wrapper.destroy();
     });
 

@@ -349,8 +349,27 @@ describe('EventPresentation', () => {
         await Promise.resolve(); await wrapper.vm.$nextTick();
         expect(session.getReveal).toHaveBeenCalledWith('party', 'r02');
         expect(wrapper.text()).toContain('Final standings');
-        expect(wrapper.text()).toContain('420 points');
-        expect(wrapper.findComponent({ name: 'EventGuessMap' }).props().answer).toEqual(second.answer);
+        expect(wrapper.text()).toContain('420 total points');
+        expect(wrapper.findComponent({ name: 'EventGuessMap' }).exists()).toBe(false);
+        expect(wrapper.text()).not.toMatch(/Correct location|Round 2 of 2|points this round/);
+        wrapper.destroy();
+    });
+
+    it('loads final standings directly on a completed event without opening Maps', async () => {
+        const lobby = clientWithListener();
+        const last = reveal('r02', { lat: 30, lng: 40 }, {
+            guest_1: { nickname: 'Alex', answered: false, points: 0, totalPoints: 120 },
+        });
+        const session = sessionWithListener(jest.fn().mockResolvedValue(last));
+        const mapsLoader = jest.fn();
+        const wrapper = mount(EventPresentation, { propsData: { eventId: 'party', lobbyClient: lobby, sessionClient: session, mapsLoader } });
+        lobby.listeners[0].onChange(multiProjection('complete', 'r02'));
+        session.stateListeners[0].onChange(state('complete', 'r02', 'r02'));
+        await Promise.resolve(); await wrapper.vm.$nextTick();
+        expect(wrapper.find('h1').text()).toBe('Final standings');
+        expect(wrapper.text()).toContain('120 total points');
+        expect(session.getReveal).toHaveBeenCalledWith('party', 'r02');
+        expect(mapsLoader).not.toHaveBeenCalled();
         wrapper.destroy();
     });
 

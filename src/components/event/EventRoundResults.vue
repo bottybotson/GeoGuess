@@ -1,7 +1,7 @@
 <template>
     <main class="event-round-results" aria-live="polite">
         <h1>{{ final ? 'Final standings' : cumulative ? 'Overall standings' : 'Round results' }}</h1>
-        <section v-if="currentResult" class="event-round-results__summary" aria-label="Your result">
+        <section v-if="!final && currentResult" class="event-round-results__summary" aria-label="Your result">
             <h2>Your result</h2>
             <p v-if="!currentResult.answered">No answer · 0 points</p>
             <p v-else>
@@ -13,24 +13,26 @@
                 <template v-if="cumulative"> · {{ currentResult.totalPoints }} total points</template>
             </p>
         </section>
-        <section v-if="validReveal" class="event-round-results__answer" aria-label="Correct location">
+        <section v-if="!final && validReveal" class="event-round-results__answer" aria-label="Correct location">
             <h2>Correct location</h2>
             <details>
                 <summary>Location coordinates</summary>
                 <p>Latitude: {{ reveal.answer.lat }} · Longitude: {{ reveal.answer.lng }}</p>
             </details>
         </section>
-        <p v-else class="event-round-results__status" role="status">Round results are unavailable.</p>
+        <p v-if="!validReveal" class="event-round-results__status" role="status">{{ final ? 'Final standings are unavailable.' : 'Round results are unavailable.' }}</p>
         <section v-if="validReveal" class="event-round-results__list" aria-label="Player results">
-            <h2>Players</h2>
+            <h2 v-if="!final">Players</h2>
             <p v-if="sortedResults.length === 0">No submitted results.</p>
             <ol v-else>
                 <li v-for="result in sortedResults" :key="result.uid" :class="{ 'is-current': result.uid === currentUid }">
                     <span class="event-round-results__nickname">{{ result.nickname }}</span>
-                    <span v-if="cumulative" class="event-round-results__total">{{ result.totalPoints === null ? 'Total unavailable' : `${result.totalPoints} total points` }}</span>
-                    <span v-if="!result.answered" class="event-round-results__no-answer">No answer · 0 points</span>
-                    <span v-else class="event-round-results__points">{{ result.points }} {{ cumulative ? 'points this round' : 'points' }}</span>
-                    <span v-if="result.answered && result.distance !== null" class="event-round-results__distance">{{ result.distance }} km away</span>
+                    <span v-if="final || cumulative" class="event-round-results__total">{{ result.totalPoints === null ? 'Total unavailable' : `${result.totalPoints} total points` }}</span>
+                    <template v-if="!final">
+                        <span v-if="!result.answered" class="event-round-results__no-answer">No answer · 0 points</span>
+                        <span v-else class="event-round-results__points">{{ result.points }} {{ cumulative ? 'points this round' : 'points' }}</span>
+                        <span v-if="result.answered && result.distance !== null" class="event-round-results__distance">{{ result.distance }} km away</span>
+                    </template>
                 </li>
             </ol>
         </section>
@@ -86,7 +88,7 @@ export default {
                         : null,
                 };
             }).filter(Boolean).sort((a, b) => {
-                return resultScore(b, this.cumulative) - resultScore(a, this.cumulative) ||
+                return resultScore(b, this.final || this.cumulative) - resultScore(a, this.final || this.cumulative) ||
                     (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0);
             });
         },

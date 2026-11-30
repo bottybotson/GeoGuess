@@ -105,6 +105,9 @@ describe('multi-round host', () => {
             await send(phase, 'r02', revision);
         }
         expect(wrapper.text()).toContain('Event complete');
+        expect(wrapper.text()).toContain('100 total points');
+        expect(wrapper.text()).not.toMatch(/Round 2 of 2|Correct location|points this round/);
+        expect(host.timing[1].dispose).toHaveBeenCalledTimes(1);
         expect(button(wrapper, 'Next round')).toBeUndefined();
         expect(wrapper.findComponent({ name: 'EventRoundResults' }).props('final')).toBe(true);
         wrapper.destroy();
@@ -112,11 +115,29 @@ describe('multi-round host', () => {
     it.each([['lobby', 'r01', 0], ['ready', 'r02', 4], ['guessing', 'r02', 5], ['closed', 'r02', 6], ['reveal', 'r02', 7], ['complete', 'r02', 8]])('restores direct reload in %s', async (phase, id, revision) => {
         const { wrapper, hostClient: host } = await ready(projection(phase, id, revision));
         expect(host.session.getHostSetup).toHaveBeenCalledWith('party', id);
-        expect(wrapper.find('[aria-label="Host controls"]').exists()).toBe(true);
+        const label = phase === 'complete' ? 'Completed event' : 'Host controls';
+        expect(wrapper.find(`[aria-label="${label}"]`).exists()).toBe(true);
         await wrapper.vm.restore(); await flush(wrapper);
         expect(host.listeners[0].dispose).toHaveBeenCalledTimes(1);
         host.listeners[1].onChange(projection(phase, id, revision)); await flush(wrapper);
-        expect(wrapper.find('[aria-label="Host controls"]').exists()).toBe(true);
+        expect(wrapper.find(`[aria-label="${label}"]`).exists()).toBe(true);
+        if (phase === 'complete') {
+            expect(wrapper.text()).toContain('Final standings');
+            expect(wrapper.text()).toContain('100 total points');
+            expect(host.session.subscribeTiming).not.toHaveBeenCalled();
+        }
+        wrapper.destroy();
+    });
+    it('keeps the completed host screen behind host authorization', async () => {
+        const host = client(), pending = deferred();
+        host.session.getHostSetup.mockReturnValueOnce(pending.promise);
+        const { wrapper } = await ready(projection('complete', 'r02', 8), host);
+        expect(host.session.getReveal).toHaveBeenCalledWith('party', 'r02');
+        expect(wrapper.find('[aria-label="Completed event"]').exists()).toBe(false);
+        pending.reject(new Error('permission denied')); await flush(wrapper);
+        expect(wrapper.text()).toContain('Host access or active-round setup is unavailable.');
+        expect(wrapper.text()).not.toContain('Final standings');
+        expect(wrapper.text()).not.toContain('New game with these rounds');
         wrapper.destroy();
     });
     it('keeps the displayed expected state on double click and uncertain retry', async () => {

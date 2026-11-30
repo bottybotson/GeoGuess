@@ -22,9 +22,11 @@
                 <main class="event-presentation-page__multi" aria-label="Event presentation">
                     <header class="event-presentation-page__heading">
                         <p class="event-presentation-page__event-title">{{ projection.title }}</p>
-                        <h1>{{ phaseHeading }}</h1>
-                        <p class="event-presentation-page__phase">{{ phaseMessage }}</p>
-                        <p class="event-presentation-page__round">Round {{ currentRoundNumber }} of {{ roundCount }}</p>
+                        <template v-if="!eventComplete">
+                            <h1>{{ phaseHeading }}</h1>
+                            <p class="event-presentation-page__phase">{{ phaseMessage }}</p>
+                            <p class="event-presentation-page__round">Round {{ currentRoundNumber }} of {{ roundCount }}</p>
+                        </template>
                     </header>
 
                     <EventJoinQr
@@ -39,32 +41,31 @@
                         :round-id="sessionState.roundId"
                     />
 
-                    <EventGuessMap
-                        v-if="mapsLoader && currentStandingsReveal"
-                        class="event-presentation-page__map"
-                        :maps-loader="mapsLoader" :answer="currentStandingsReveal.answer" :selected="null" :disabled="true"
-                    />
-                    <p v-else-if="currentStandingsReveal && !mapsLoader" class="event-presentation-page__map-fallback">
-                        Correct location: {{ coordinateText(currentStandingsReveal.answer) }}
-                    </p>
-                    <p v-if="currentStandingsReveal && mapsLoader" class="event-presentation-page__map-caption">
-                        Correct location: {{ coordinateText(currentStandingsReveal.answer) }}
-                    </p>
+                    <template v-if="!eventComplete && currentStandingsReveal">
+                        <EventGuessMap
+                            v-if="mapsLoader"
+                            class="event-presentation-page__map"
+                            :maps-loader="mapsLoader" :answer="currentStandingsReveal.answer" :selected="null" :disabled="true"
+                        />
+                        <p :class="mapsLoader ? 'event-presentation-page__map-caption' : 'event-presentation-page__map-fallback'">
+                            Correct location: {{ coordinateText(currentStandingsReveal.answer) }}
+                        </p>
+                    </template>
 
                     <section v-if="revealError" class="event-presentation-page__notice" role="status">
                         <p>Published results could not be loaded.</p>
                         <button type="button" @click="retryReveal">Retry results</button>
                     </section>
-                    <p v-else-if="revealLoading" class="event-presentation-page__notice" role="status">
-                        Loading published results…
+                    <p v-else-if="revealLoading || (eventComplete && !currentStandingsReveal)" class="event-presentation-page__notice" role="status">
+                        {{ eventComplete ? 'Loading final standings…' : 'Loading published results…' }}
                     </p>
 
-                    <EventRoundResults v-if="currentStandingsReveal" :reveal="currentStandingsReveal" cumulative :final="sessionState.phase === 'complete'" />
-                    <p v-else-if="!revealLoading && !revealError" class="event-presentation-page__notice" role="status">
+                    <EventRoundResults v-if="currentStandingsReveal" :reveal="currentStandingsReveal" cumulative :final="eventComplete" />
+                    <p v-else-if="!eventComplete && !revealLoading && !revealError" class="event-presentation-page__notice" role="status">
                         Standings will appear after the host reveals the first round.
                     </p>
 
-                    <section class="event-presentation-page__guests" aria-label="Guests">
+                    <section v-if="!eventComplete" class="event-presentation-page__guests" aria-label="Guests">
                         <p>{{ projection.participants.length }} of 50 guests</p>
                         <ul><li v-for="person in projection.participants" :key="person.id">{{ person.nickname }}</li></ul>
                     </section>
@@ -168,6 +169,7 @@ export default {
     computed: {
         safeJoinUrl() { return sanitizeJoinUrl(this.joinUrl, this.eventId); },
         isV2() { return !!this.sessionClient && !!this.sessionState; },
+        eventComplete() { return this.sessionState && this.sessionState.phase === 'complete'; },
         roundCount() { return this.sessionState ? this.sessionState.roundCount : (this.projection ? this.projection.roundCount : 0); },
         currentStandingsReveal() {
             return this.standingsReveal && this.sessionState &&
@@ -176,14 +178,12 @@ export default {
         currentRoundNumber() { return this.sessionState ? Number(this.sessionState.roundId.slice(1)) : 1; },
         phaseHeading() {
             if (!this.sessionState) return '';
-            if (this.sessionState.phase === 'complete') return 'Game complete';
             return this.sessionState.phase === 'lobby' ? 'Waiting for the host' : `Round ${this.currentRoundNumber}`;
         },
         phaseMessage() {
             const messages = { lobby: 'The host will start the first round when everyone is ready.',
                 ready: 'The host is preparing this round. Take your time.', guessing: 'Guests are exploring and placing their guesses.',
-                closed: 'Guessing is closed. The host will reveal the results.', reveal: 'The host has revealed this round.',
-                complete: 'The event is complete. Here are the final standings.' };
+                closed: 'Guessing is closed. The host will reveal the results.', reveal: 'The host has revealed this round.' };
             return this.sessionState ? messages[this.sessionState.phase] : 'Connecting to round status…';
         },
     },
