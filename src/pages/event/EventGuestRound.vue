@@ -11,7 +11,7 @@
             :answer="authorizedReveal ? authorizedReveal.answer : null"
             @submit="submit"
         />
-        <EventRoundResults v-if="authorizedReveal" :reveal="authorizedReveal" />
+        <EventRoundResults v-if="authorizedReveal" :reveal="authorizedReveal" :current-uid="currentUid" />
     </section>
 </template>
 
@@ -28,6 +28,7 @@ export default {
     components: { EventRoundPlay, EventRoundResults, EventRoundTimer },
     props: {
         eventId: { type: String, required: true },
+        currentUid: { type: String, default: '' },
         phase: { type: String, required: true },
         roundClient: { type: Object, required: true },
         mapsLoader: { type: Function, required: true },

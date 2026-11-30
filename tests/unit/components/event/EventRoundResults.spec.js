@@ -62,6 +62,25 @@ describe('EventRoundResults', () => {
         const noAnswer = wrapper.findAll('ol li').wrappers.find(item => item.text().includes('No pin'));
         expect(noAnswer.text()).toContain('No answer · 0 points');
         expect(noAnswer.classes()).toContain('is-current');
+        expect(wrapper.find('[aria-label="Your result"]').text()).toContain('No answer · 0 points');
+        wrapper.destroy();
+    });
+
+    it('summarizes the current guest’s distance, round points and cumulative rank including ties', () => {
+        const wrapper = mount(EventRoundResults, { propsData: {
+            cumulative: true,
+            currentUid: 'z_guest',
+            reveal: { ...reveal, results: {
+                z_guest: { ...reveal.results.z_guest, totalPoints: 1000 },
+                b_guest: { ...reveal.results.b_guest, totalPoints: 1000 },
+                a_guest: { ...reveal.results.a_guest, totalPoints: 2000 },
+            } },
+        } });
+        const summary = wrapper.find('[aria-label="Your result"]').text();
+        expect(summary).toContain('900 points this round');
+        expect(summary).toContain('1.2 km away');
+        expect(summary).toContain('Overall rank 2');
+        expect(summary).toContain('1000 total points');
         wrapper.destroy();
     });
 

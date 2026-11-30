@@ -8,11 +8,11 @@
 
         <EventGuestSession
             v-if="joinState === 'joined' && sessionClient && sessionState"
-            :event-id="eventId" :state="sessionState" :session-client="sessionClient" :maps-loader="mapsLoader"
+            :event-id="eventId" :state="sessionState" :session-client="sessionClient" :maps-loader="mapsLoader" :current-uid="currentUid"
         />
         <EventGuestRound
             v-else-if="joinState === 'joined' && formatVersion === 1 && roundClient && ['guessing', 'closed', 'reveal'].includes(phase)"
-            :event-id="eventId" :phase="phase" :round-client="roundClient" :maps-loader="mapsLoader"
+            :event-id="eventId" :phase="phase" :round-client="roundClient" :maps-loader="mapsLoader" :current-uid="currentUid"
         />
         <EventJoinForm v-else :state="joinState" @join="join" />
 
@@ -65,6 +65,7 @@ export default {
             sessionState: null,
             guestCount: 0,
             joinState: 'joining',
+            currentUid: '',
             connectionError: false,
             retrying: false,
             epoch: 0,
@@ -103,6 +104,7 @@ export default {
             // Invalidate callbacks and release the old listener at the prop
             // change boundary, before the coalesced reconnect runs.
             this.dispose();
+            this.currentUid = '';
             this.sessionState = null;
             this.formatVersion = null;
             this.phase = 'unavailable';
@@ -127,6 +129,7 @@ export default {
             this.sessionState = null;
             this.guestCount = 0;
             this.joinState = 'joining';
+            this.currentUid = '';
             this.connectionError = false;
             this.retrying = isRetry;
 
@@ -203,6 +206,7 @@ export default {
                 switch (result && result.status) {
                     case 'rejoined':
                     case 'joined':
+                        this.currentUid = result.participant?.id || '';
                         this.joinState = 'joined';
                         break;
                     case 'invalid-nickname':
@@ -241,6 +245,7 @@ export default {
                 this.joinState = result && ['joined', 'rejoined', 'full', 'started'].includes(result.status)
                     ? (result.status === 'rejoined' ? 'joined' : result.status)
                     : 'error';
+                if (this.joinState === 'joined') this.currentUid = result.participant?.id || '';
             } catch (error) {
                 if (epoch !== this.epoch || client !== this.lobbyClient || eventId !== this.eventId) return;
                 this.joinState = 'error';
