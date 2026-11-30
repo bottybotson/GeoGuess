@@ -21,12 +21,13 @@ import EventRoundPlay from '@/components/event/EventRoundPlay.vue';
 import EventRoundResults from '@/components/event/EventRoundResults.vue';
 import EventRoundTimer from '@/components/event/EventRoundTimer.vue';
 import { validGuess } from '@/event/guess-draft';
+import guessRecovery from '@/event/guess-recovery';
 import timingView from '@/event/timing-view';
 
 export default {
     name: 'EventGuestRound',
     inheritAttrs: false,
-    mixins: [timingView],
+    mixins: [timingView, guessRecovery],
     components: { EventRoundPlay, EventRoundResults, EventRoundTimer },
     props: {
         eventId: { type: String, required: true },
@@ -41,10 +42,11 @@ export default {
             scopeEventId: null, scopeClient: null, scopeUid: null };
     },
     computed: {
-        activeRound() {
+        guessScopeCurrent() {
             return this.scopeEventId === this.eventId && this.scopeClient === this.roundClient &&
-                this.scopeUid === this.currentUid ? this.round : null;
+                this.scopeUid === this.currentUid;
         },
+        activeRound() { return this.guessScopeCurrent ? this.round : null; },
         authorizedReveal() {
             return this.phase === 'reveal' && this.activeRound && this.reveal &&
                 this.reveal.roundId === this.activeRound.id ? this.reveal : null;
@@ -63,9 +65,6 @@ export default {
         currentUid() { this.schedule(); },
         phase(value) { if (value !== 'reveal') this.reveal = null; this.observeTiming(this.roundClient, this.eventId, value === 'guessing'); this.schedule(); },
         roundClient() { this.observeTiming(this.roundClient, this.eventId, this.phase === 'guessing'); this.schedule(); },
-        timingConnected(connected) {
-            if (connected && this.submissionState === 'error' && this.activeRound && !this.loading) this.refresh();
-        },
     },
     mounted() { this.refresh(); },
     beforeDestroy() { this.gone = true; this.epoch += 1; },
@@ -94,7 +93,8 @@ export default {
             this.observeTiming(client, eventId, phase === 'guessing');
             const current = () => !this.gone && epoch === this.epoch && client === this.roundClient &&
                 eventId === this.eventId && uid === this.currentUid && phase === this.phase;
-            if (this.scopeEventId !== eventId || this.scopeClient !== client || this.scopeUid !== uid) {
+            if (!this.guessScopeCurrent) {
+                this.resetGuessRecovery();
                 this.round = null;
                 this.reveal = null;
                 this.submittedGuess = null;

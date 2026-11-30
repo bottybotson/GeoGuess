@@ -31,6 +31,7 @@ import EventRoundPlay from '@/components/event/EventRoundPlay.vue';
 import EventRoundResults from '@/components/event/EventRoundResults.vue';
 import EventRoundTimer from '@/components/event/EventRoundTimer.vue';
 import { validGuess as coords } from '@/event/guess-draft';
+import guessRecovery from '@/event/guess-recovery';
 import timingView from '@/event/timing-view';
 import { validSessionState } from '@/event/version';
 
@@ -41,7 +42,7 @@ const clueValid = (value, id) => !!value && value.id === id && typeof value.pano
 export default {
     name: 'EventGuestSession',
     inheritAttrs: false,
-    mixins: [timingView],
+    mixins: [timingView, guessRecovery],
     components: { EventRoundPlay, EventRoundResults, EventRoundTimer },
     props: {
         eventId: { type: String, required: true },
@@ -63,10 +64,12 @@ export default {
         },
         phase() { return this.currentState ? this.currentState.phase : 'unavailable'; },
         roundNumber() { return this.currentState ? Number(this.currentState.roundId.slice(1)) : null; },
+        guessScopeCurrent() {
+            return !!this.currentState && this.scopeEventId === this.eventId && this.scopeClient === this.sessionClient &&
+                this.scopeUid === this.currentUid && this.scopeRoundId === this.currentState.roundId;
+        },
         activeRound() {
-            return this.currentState && this.scopeEventId === this.eventId && this.scopeClient === this.sessionClient &&
-                this.scopeUid === this.currentUid && this.scopeRoundId === this.currentState.roundId &&
-                !['lobby', 'ready'].includes(this.phase) ? this.round : null;
+            return this.guessScopeCurrent && !['lobby', 'ready'].includes(this.phase) ? this.round : null;
         },
         authorizedReveal() {
             return ['reveal', 'complete'].includes(this.phase) && this.activeRound && this.reveal &&
@@ -86,9 +89,6 @@ export default {
         currentUid() { this.schedule(); },
         state: { deep: true, handler() { this.schedule(); } },
         sessionClient() { this.schedule(); },
-        timingConnected(connected) {
-            if (connected && this.submissionState === 'error' && this.activeRound && !this.loading) this.refresh();
-        },
     },
     mounted() { this.refresh(); },
     beforeDestroy() { this.gone = true; this.epoch += 1; },
@@ -118,7 +118,8 @@ export default {
             const current = () => !this.gone && epoch === this.epoch && client === this.sessionClient &&
                 eventId === this.eventId && uid === this.currentUid && this.currentState && roundId === this.currentState.roundId &&
                 revision === this.currentState.revision && phase === this.phase;
-            if (this.scopeEventId !== eventId || this.scopeClient !== client || this.scopeRoundId !== roundId || this.scopeUid !== uid) {
+            if (!this.guessScopeCurrent) {
+                this.resetGuessRecovery();
                 this.round = null;
                 this.reveal = null;
                 this.submittedGuess = null;
