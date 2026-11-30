@@ -86,6 +86,29 @@ describe('v2 guest session', () => {
         wrapper.destroy();
     });
 
+    it('rechecks an uncertain save on reconnect without sending a second guess', async () => {
+        const sent = deferred();
+        const { wrapper, client, listeners } = fixture(state(), { submitGuess: jest.fn().mockReturnValue(sent.promise) });
+        await flush(wrapper);
+        const play = () => wrapper.findComponent(EventRoundPlay);
+        const guess = { lat: 10, lng: 20 };
+        play().vm.$emit('submit', { roundId: 'r01', guess });
+        listeners[0].onChange({ timing: null, offsetMs: null, connected: false });
+        await flush(wrapper);
+        expect(play().props()).toMatchObject({ connectionLost: true, submissionState: 'submitting', submittedGuess: null });
+        await wrapper.vm.refresh();
+        expect(play().props('submissionState')).toBe('submitting');
+        sent.reject(new Error('write outcome unknown'));
+        await flush(wrapper);
+        expect(play().props('submissionState')).toBe('error');
+        client.getOwnGuess.mockResolvedValue(guess);
+        listeners[0].onChange({ timing: null, offsetMs: 0, connected: true });
+        await flush(wrapper);
+        expect(play().props()).toMatchObject({ connectionLost: false, submissionState: 'accepted', submittedGuess: guess });
+        expect(client.submitGuess).toHaveBeenCalledTimes(1);
+        wrapper.destroy();
+    });
+
     it('keeps the actual map and unsaved selection through close, reveals no fake guess, then resets for the successor', async () => {
         const maps = {
             Map: jest.fn(() => ({ fitBounds: jest.fn(), setOptions: jest.fn() })),
