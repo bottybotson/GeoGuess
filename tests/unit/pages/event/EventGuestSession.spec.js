@@ -86,6 +86,57 @@ describe('v2 guest session', () => {
         wrapper.destroy();
     });
 
+    it.each([false, true])('rechecks an uncertain save once without resubmitting (reconnected before timeout: %s)', async reconnectFirst => {
+        const sent = deferred();
+        const { wrapper, client, listeners } = fixture(state(), { submitGuess: jest.fn().mockReturnValue(sent.promise) });
+        await flush(wrapper);
+        const play = () => wrapper.findComponent(EventRoundPlay);
+        const guess = { lat: 10, lng: 20 };
+        play().vm.$emit('submit', { roundId: 'r01', guess });
+        listeners[0].onChange({ timing: null, offsetMs: null, connected: false });
+        await flush(wrapper);
+        expect(play().props()).toMatchObject({ connectionLost: true, submissionState: 'submitting', submittedGuess: null });
+        await wrapper.vm.refresh();
+        expect(play().props('submissionState')).toBe('submitting');
+        const readsBeforeReconnect = client.getOwnGuess.mock.calls.length;
+        client.getOwnGuess.mockResolvedValue(guess);
+        if (reconnectFirst) {
+            listeners[0].onChange({ timing: null, offsetMs: 0, connected: true });
+            await flush(wrapper);
+            expect(client.getOwnGuess).toHaveBeenCalledTimes(readsBeforeReconnect);
+            expect(play().props()).toMatchObject({ submissionState: 'submitting', submittedGuess: null });
+        }
+        sent.reject(new Error('write outcome unknown'));
+        await flush(wrapper);
+        if (!reconnectFirst) {
+            expect(play().props('submissionState')).toBe('error');
+            listeners[0].onChange({ timing: null, offsetMs: 0, connected: true });
+        }
+        await flush(wrapper);
+        expect(play().props()).toMatchObject({ connectionLost: false, submissionState: 'accepted', submittedGuess: guess });
+        expect(client.getOwnGuess).toHaveBeenCalledTimes(readsBeforeReconnect + 1);
+        expect(client.submitGuess).toHaveBeenCalledTimes(1);
+        wrapper.destroy();
+    });
+
+    it('queues one reconciliation if its read is still pending when the connection returns', async () => {
+        const read = deferred();
+        const getOwnGuess = jest.fn().mockReturnValueOnce(read.promise).mockRejectedValue(new Error('unavailable'));
+        const { wrapper, client, listeners } = fixture(state(), { getOwnGuess });
+        await flush(wrapper);
+        listeners[0].onChange({ timing: null, offsetMs: null, connected: false });
+        await flush(wrapper);
+        listeners[0].onChange({ timing: null, offsetMs: 0, connected: true });
+        await flush(wrapper);
+        expect(client.getOwnGuess).toHaveBeenCalledTimes(1);
+        read.reject(new Error('uncertain read'));
+        await flush(wrapper);
+        expect(client.getOwnGuess).toHaveBeenCalledTimes(2);
+        expect(wrapper.findComponent(EventRoundPlay).props('submissionState')).toBe('error');
+        expect(client.submitGuess).not.toHaveBeenCalled();
+        wrapper.destroy();
+    });
+
     it('keeps the actual map and unsaved selection through close, reveals no fake guess, then resets for the successor', async () => {
         const maps = {
             Map: jest.fn(() => ({ fitBounds: jest.fn(), setOptions: jest.fn() })),

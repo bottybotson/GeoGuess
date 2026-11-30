@@ -8,6 +8,7 @@
             v-if="activeRound"
             :round="activeRound" :phase="effectivePhase" :maps-loader="mapsLoader"
             :submission-state="submissionState" :submitted-guess="submittedGuess"
+            :event-id="eventId" :current-uid="currentUid" :connection-lost="phase === 'guessing' && !timingConnected"
             :answer="authorizedReveal ? authorizedReveal.answer : null"
             @submit="submit"
         />
@@ -19,12 +20,14 @@
 import EventRoundPlay from '@/components/event/EventRoundPlay.vue';
 import EventRoundResults from '@/components/event/EventRoundResults.vue';
 import EventRoundTimer from '@/components/event/EventRoundTimer.vue';
+import { validGuess } from '@/event/guess-draft';
+import guessRecovery from '@/event/guess-recovery';
 import timingView from '@/event/timing-view';
 
 export default {
     name: 'EventGuestRound',
     inheritAttrs: false,
-    mixins: [timingView],
+    mixins: [timingView, guessRecovery],
     components: { EventRoundPlay, EventRoundResults, EventRoundTimer },
     props: {
         eventId: { type: String, required: true },
@@ -34,14 +37,16 @@ export default {
         mapsLoader: { type: Function, required: true },
     },
     data() {
-        return { round: null, reveal: null, submittedGuess: null, submissionState: 'submitting',
+        return { round: null, reveal: null, submittedGuess: null, submissionState: 'checking', submissionAttempt: null,
             loading: false, error: false, epoch: 0, scheduled: false, gone: false,
-            scopeEventId: null, scopeClient: null };
+            scopeEventId: null, scopeClient: null, scopeUid: null };
     },
     computed: {
-        activeRound() {
-            return this.scopeEventId === this.eventId && this.scopeClient === this.roundClient ? this.round : null;
+        guessScopeCurrent() {
+            return this.scopeEventId === this.eventId && this.scopeClient === this.roundClient &&
+                this.scopeUid === this.currentUid;
         },
+        activeRound() { return this.guessScopeCurrent ? this.round : null; },
         authorizedReveal() {
             return this.phase === 'reveal' && this.activeRound && this.reveal &&
                 this.reveal.roundId === this.activeRound.id ? this.reveal : null;
@@ -57,6 +62,7 @@ export default {
     },
     watch: {
         eventId() { this.observeTiming(this.roundClient, this.eventId, this.phase === 'guessing'); this.schedule(); },
+        currentUid() { this.schedule(); },
         phase(value) { if (value !== 'reveal') this.reveal = null; this.observeTiming(this.roundClient, this.eventId, value === 'guessing'); this.schedule(); },
         roundClient() { this.observeTiming(this.roundClient, this.eventId, this.phase === 'guessing'); this.schedule(); },
     },
@@ -69,23 +75,37 @@ export default {
             this.scheduled = true;
             this.$nextTick(() => { this.scheduled = false; if (!this.gone) this.refresh(); });
         },
+        restoreGuess(guess) {
+            if (guess !== null && !validGuess(guess)) throw new Error('Guess unavailable');
+            if (!this.submittedGuess && guess) this.submittedGuess = { lat: guess.lat, lng: guess.lng };
+            if (this.submittedGuess || !this.submissionAttempt) this.submissionState = this.submittedGuess ? 'accepted' : 'idle';
+        },
+        handleReadError() {
+            this.error = true;
+            if (!this.submittedGuess && !this.submissionAttempt) this.submissionState = 'error';
+        },
         async refresh() {
             const epoch = ++this.epoch;
             const client = this.roundClient;
             const eventId = this.eventId;
+            const uid = this.currentUid;
             const phase = this.phase;
             this.observeTiming(client, eventId, phase === 'guessing');
-            const current = () => !this.gone && epoch === this.epoch && client === this.roundClient && eventId === this.eventId && phase === this.phase;
-            if (this.scopeEventId !== eventId || this.scopeClient !== client) {
+            const current = () => !this.gone && epoch === this.epoch && client === this.roundClient &&
+                eventId === this.eventId && uid === this.currentUid && phase === this.phase;
+            if (!this.guessScopeCurrent) {
+                this.resetGuessRecovery();
                 this.round = null;
                 this.reveal = null;
                 this.submittedGuess = null;
+                this.submissionAttempt = null;
                 this.scopeEventId = eventId;
                 this.scopeClient = client;
+                this.scopeUid = uid;
             }
             this.loading = true;
             this.error = false;
-            this.submissionState = 'submitting';
+            if (!this.submittedGuess && !this.submissionAttempt) this.submissionState = 'checking';
             if (phase === 'reveal') {
                 try {
                     const [result, ownGuess] = await Promise.allSettled([
@@ -97,15 +117,10 @@ export default {
                         (this.round && reveal.roundId !== this.round.id)) throw new Error('Reveal unavailable');
                     this.round = this.round || { id: reveal.roundId };
                     this.reveal = reveal;
-                    if (ownGuess.status === 'fulfilled') {
-                        this.submittedGuess = ownGuess.value;
-                        this.submissionState = ownGuess.value ? 'accepted' : 'idle';
-                    } else {
-                        this.error = true;
-                        this.submissionState = this.submittedGuess ? 'accepted' : 'error';
-                    }
+                    if (ownGuess.status === 'fulfilled') this.restoreGuess(ownGuess.value);
+                    else this.handleReadError();
                 } catch {
-                    if (current()) this.error = true;
+                    if (current()) this.handleReadError();
                 } finally {
                     if (current()) this.loading = false;
                 }
@@ -116,34 +131,36 @@ export default {
                 if (!current()) return;
                 if (!round) throw new Error('Round unavailable');
                 this.round = round;
-                this.submittedGuess = guess;
-                this.submissionState = guess ? 'accepted' : 'idle';
+                this.restoreGuess(guess);
             } catch {
-                if (current()) { this.error = true; this.submissionState = 'error'; }
+                if (current()) this.handleReadError();
             } finally {
                 if (current()) this.loading = false;
             }
         },
         async submit(payload) {
-            if (this.loading || this.phase !== 'guessing' || !['idle', 'error'].includes(this.submissionState) ||
+            if (this.loading || this.submissionAttempt || this.phase !== 'guessing' || !['idle', 'error'].includes(this.submissionState) ||
                 !this.timingConnected || !this.timingKnown || !Number.isSafeInteger(this.nowMs) || this.timingExpired ||
-                !this.activeRound || !payload || payload.roundId !== this.activeRound.id) return;
-            const epoch = this.epoch;
+                !this.activeRound || !payload || payload.roundId !== this.activeRound.id || !validGuess(payload.guess)) return;
             const client = this.roundClient;
             const eventId = this.eventId;
+            const uid = this.currentUid;
+            const attempt = {};
+            this.submissionAttempt = attempt;
+            const current = () => !this.gone && this.submissionAttempt === attempt && client === this.roundClient &&
+                eventId === this.eventId && uid === this.currentUid;
             this.submissionState = 'submitting';
             this.error = false;
             try {
                 const result = await client.submitGuess(eventId, payload.roundId, payload.guess);
-                if (this.gone || epoch !== this.epoch || client !== this.roundClient || eventId !== this.eventId || this.phase !== 'guessing') return;
-                if (!result || !['submitted', 'already-submitted'].includes(result.status)) throw new Error('Unconfirmed guess');
-                this.submittedGuess = result.guess;
+                if (!current()) return;
+                if (!result || !['submitted', 'already-submitted'].includes(result.status) || !validGuess(result.guess)) throw new Error('Unconfirmed guess');
+                this.submittedGuess = { lat: result.guess.lat, lng: result.guess.lng };
                 this.submissionState = 'accepted';
             } catch {
-                if (!this.gone && epoch === this.epoch && eventId === this.eventId && client === this.roundClient) {
-                    this.submissionState = 'error';
-                    this.error = true;
-                }
+                if (current() && !this.submittedGuess) { this.submissionState = 'error'; this.error = true; }
+            } finally {
+                if (this.submissionAttempt === attempt) this.submissionAttempt = null;
             }
         },
         onTimingViewError() { this.error = true; },

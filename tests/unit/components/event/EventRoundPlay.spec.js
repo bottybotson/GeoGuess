@@ -49,7 +49,7 @@ describe('EventRoundPlay', () => {
         await wrapper.setProps({ submissionState: 'submitting' });
         expect(wrapper.find('.event-round-play__submit').element.disabled).toBe(true);
         expect(wrapper.find('.map-stub').element.disabled).toBe(true);
-        await wrapper.setProps({ submissionState: 'accepted' });
+        await wrapper.setProps({ submissionState: 'accepted', submittedGuess: { lat: 10, lng: 20 } });
         expect(wrapper.text()).toContain('Your guess is saved.');
         await wrapper.setProps({ phase: 'closed', submissionState: 'idle' });
         expect(wrapper.find('.event-round-play__submit').element.disabled).toBe(true);
@@ -76,6 +76,31 @@ describe('EventRoundPlay', () => {
         expect(wrapper.findComponent(mapStub).props('selected')).toEqual({ lat: -40, lng: 120 });
         expect(wrapper.text()).toContain('Your guess is saved.');
         wrapper.destroy();
+    });
+
+    it('restores a draft after remount only for the same event, guest and round', async () => {
+        const scope = { eventId: 'reconnect-game', currentUid: 'guest1' };
+        const initial = create(scope);
+        await initial.find('.map-stub').trigger('click');
+        initial.destroy();
+
+        for (const props of [{ eventId: 'other-game' }, { currentUid: 'guest2' }, { round: { ...round, id: 'r2' } }]) {
+            const other = create({ ...scope, ...props });
+            expect(other.findComponent(mapStub).props('selected')).toBe(null);
+            other.destroy();
+        }
+        const returning = create({ ...scope, phase: 'closed', connectionLost: true, submissionState: 'submitting' });
+        expect(returning.findComponent(mapStub).props('selected')).toEqual({ lat: 10, lng: 20 });
+        expect(returning.text()).toContain('Waiting for a connection to confirm your guess');
+        expect(returning.text()).not.toContain('Your guess is saved.');
+        expect(returning.find('.event-round-play__submit').element.disabled).toBe(true);
+        await returning.setProps({ connectionLost: false, submissionState: 'accepted', submittedGuess: { lat: 11, lng: 12 } });
+        expect(returning.findComponent(mapStub).props('selected')).toEqual({ lat: 11, lng: 12 });
+        expect(returning.text()).toContain('Your guess is saved.');
+        returning.destroy();
+        const afterAcknowledgement = create(scope);
+        expect(afterAcknowledgement.findComponent(mapStub).props('selected')).toBe(null);
+        afterAcknowledgement.destroy();
     });
 
     it('gates the answer on reveal, keeps the same map and hides guessing actions', async () => {

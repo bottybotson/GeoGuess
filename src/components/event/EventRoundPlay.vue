@@ -29,7 +29,7 @@
             <section v-if="phase !== 'reveal'" class="event-round-play__controls" aria-label="Submit your guess">
                 <p v-if="statusMessage" class="event-round-play__status" role="status">{{ statusMessage }}</p>
                 <button v-show="!mobile || activeView === 'guess'" class="event-round-play__submit" type="button" :disabled="!canSubmit" @click="submitGuess">
-                    {{ submissionState === 'submitting' ? 'Submitting…' : 'Submit my guess' }}
+                    {{ submissionState === 'submitting' ? 'Saving…' : 'Submit my guess' }}
                 </button>
             </section>
         </template>
@@ -39,12 +39,9 @@
 <script>
 import EventPanorama from './EventPanorama.vue';
 import EventGuessMap from './EventGuessMap.vue';
+import { ownGuessDraft, validGuess } from '@/event/guess-draft';
 
-const STATES = ['idle', 'submitting', 'accepted', 'error'];
-function validCoords(value) {
-    return !!value && Number.isFinite(value.lat) && Number.isFinite(value.lng) &&
-        value.lat >= -90 && value.lat <= 90 && value.lng >= -180 && value.lng <= 180;
-}
+const EDITABLE_STATES = ['idle', 'error'];
 function hasPanorama(round) {
     return !!round && typeof round.panoramaId === 'string' && round.panoramaId.length > 0 &&
         round.panoramaId.length <= 512 && Number.isFinite(round.heading) &&
@@ -62,6 +59,9 @@ export default {
         submissionState: { type: String, default: 'idle' },
         submittedGuess: { type: Object, default: null },
         answer: { type: Object, default: null },
+        eventId: { type: String, default: '' },
+        currentUid: { type: String, default: '' },
+        connectionLost: { type: Boolean, default: false },
     },
     data() { return { selection: null, submitLatched: false, activeView: 'explore', mobile: false, viewportHeight: null }; },
     computed: {
@@ -76,33 +76,44 @@ export default {
         phaseOpen() { return this.phase === 'guessing'; },
         canEdit() {
             return this.validRound && this.phaseOpen && !this.submitLatched &&
-                ['idle', 'error'].includes(this.submissionState);
+                EDITABLE_STATES.includes(this.submissionState);
         },
-        canSubmit() { return this.canEdit && !this.submitLatched && validCoords(this.visibleGuess); },
+        canSubmit() { return this.canEdit && !this.submitLatched && validGuess(this.visibleGuess); },
+        draft() { return ownGuessDraft(this.eventId, this.currentUid, this.round && this.round.id); },
         visibleGuess() {
-            if (validCoords(this.submittedGuess)) return this.submittedGuess;
+            if (validGuess(this.submittedGuess)) return this.submittedGuess;
             return this.phase === 'reveal' ? null : this.selection;
         },
-        revealedAnswer() { return this.phase === 'reveal' && validCoords(this.answer) ? this.answer : null; },
+        revealedAnswer() { return this.phase === 'reveal' && validGuess(this.answer) ? this.answer : null; },
         hasPanorama() { return hasPanorama(this.round); },
         statusMessage() {
-            if (this.submissionState === 'accepted') return 'Your guess is saved.';
-            if (this.submissionState === 'submitting') return 'Saving your guess…';
+            if (this.submissionState === 'accepted' && validGuess(this.submittedGuess)) return 'Your guess is saved.';
+            if (this.submissionState === 'submitting') return this.connectionLost ? 'Waiting for a connection to confirm your guess…' : 'Saving your guess…';
+            if (this.connectionLost) return validGuess(this.visibleGuess) ? 'Connection interrupted. Your selected pin is kept.' : 'Connection interrupted. Waiting to reconnect…';
+            if (this.submissionState === 'checking') return 'Checking whether your guess was saved…';
             if (this.submissionState === 'error') return 'Your guess was not confirmed. Check your connection, then retry.';
             if (this.submitLatched) return 'Submitting your guess…';
             if (!this.phaseOpen) return 'This round is closed for guesses.';
-            if (this.mobile && this.activeView === 'explore') return validCoords(this.visibleGuess) ? 'Your selected pin is kept on Guess.' : 'No guess saved yet.';
-            return validCoords(this.visibleGuess) ? 'Guess selected. Review the pin, then submit.' : 'Tap the map to place your guess.';
+            if (this.mobile && this.activeView === 'explore') return validGuess(this.visibleGuess) ? 'Your selected pin is kept on Guess.' : 'No guess saved yet.';
+            return validGuess(this.visibleGuess) ? 'Guess selected. Review the pin, then submit.' : 'Tap the map to place your guess.';
         },
     },
     watch: {
         'round.id'() { this.selection = null; this.submitLatched = false; this.activeView = 'explore'; },
+        draft: {
+            immediate: true,
+            handler(draft) { this.selection = draft ? draft.restore() : null; },
+        },
+        submittedGuess: {
+            immediate: true,
+            handler(guess) { if (validGuess(guess) && this.draft) this.draft.clear(); },
+        },
         phase(value) {
             if (value !== 'guessing') this.submitLatched = false;
             this.$nextTick(this.updateViewport);
         },
         submissionState(value) {
-            if (value === 'idle' || value === 'error') this.submitLatched = false;
+            if (EDITABLE_STATES.includes(value)) this.submitLatched = false;
             this.$nextTick(this.updateViewport);
         },
     },
@@ -123,7 +134,9 @@ export default {
             this.viewportHeight = Math.max(160, Math.floor(bottom - this.$el.getBoundingClientRect().top - 8));
         },
         selectGuess(coords) {
-            if (this.showGuess && this.canEdit && validCoords(coords)) this.selection = { lat: coords.lat, lng: coords.lng };
+            if (!this.showGuess || !this.canEdit || !validGuess(coords)) return;
+            this.selection = { lat: coords.lat, lng: coords.lng };
+            if (this.draft) this.draft.save(this.selection);
         },
         submitGuess() {
             if (!this.canSubmit) return;
@@ -133,9 +146,6 @@ export default {
                 guess: { lat: this.visibleGuess.lat, lng: this.visibleGuess.lng },
             });
         },
-    },
-    beforeMount() {
-        if (!STATES.includes(this.submissionState)) this.submitLatched = true;
     },
 };
 </script>
