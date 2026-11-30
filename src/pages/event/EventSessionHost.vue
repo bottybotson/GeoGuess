@@ -12,26 +12,33 @@
         <p v-if="error" class="event-host__error" role="alert">{{ error }}</p>
         <button v-if="authenticated" type="button" :disabled="busy" @click="signOut">Sign out</button>
         <button v-if="authError || (authenticated && (error || timingError))" type="button" :disabled="busy" @click="observeAuth">Reconnect</button>
-        <section v-if="authenticated && state" aria-label="Event status">
+        <section v-if="authenticated && state && state.phase !== 'complete'" aria-label="Event status">
             <h2>{{ title }}</h2>
             <p>Round {{ roundNumber }} of {{ roundCount }} · {{ phaseMessage }}</p>
             <p>{{ participants.length }} guests joined</p>
             <ul aria-label="Guests"><li v-for="guest in participants" :key="guest.id">{{ guest.nickname }}</li></ul>
         </section>
-        <section v-if="authorized && state" class="event-host__session" aria-label="Host controls">
-            <section v-if="state.phase === 'guessing'" aria-label="Round timing">
-                <EventRoundTimer :round-id="state.roundId" :timing="timing" :now-ms="nowMs" :connected="timingConnected" />
-                <EventTimingControls
-                    :key="state.roundId" :round-id="state.roundId" :timing="timing" :now-ms="nowMs"
-                    :connected="timingConnected" :busy="busy || !!pendingCommand" :error="timingError"
-                    :retry-available="!!pendingTiming" @request-duration="requestDuration" @retry="retryTiming"
-                />
-            </section>
-            <p v-if="!timingConnected">Waiting for connection before changing the event.</p>
-            <button v-if="command" type="button" :disabled="!canCommand" @click="runCommand(command)">{{ commandLabel }}</button>
-            <button v-if="pendingCommand" type="button" :disabled="busy || !timingConnected" @click="retryCommand">Retry {{ pendingCommand.command }}</button>
-            <p v-if="state.phase === 'ready'">Prepare this round together. Start round publishes the next clue.</p>
-            <EventRoundResults v-if="reveal" :reveal="reveal" :cumulative="true" :final="state.phase === 'complete'" />
+        <section v-if="authorized && state" class="event-host__session" :aria-label="state.phase === 'complete' ? 'Completed event' : 'Host controls'">
+            <template v-if="state.phase === 'complete'">
+                <p>{{ title }} · Event complete</p>
+                <EventRoundResults v-if="reveal" :reveal="reveal" final />
+                <p v-else-if="!error" role="status">Loading final standings…</p>
+            </template>
+            <template v-else>
+                <section v-if="state.phase === 'guessing'" aria-label="Round timing">
+                    <EventRoundTimer :round-id="state.roundId" :timing="timing" :now-ms="nowMs" :connected="timingConnected" />
+                    <EventTimingControls
+                        :key="state.roundId" :round-id="state.roundId" :timing="timing" :now-ms="nowMs"
+                        :connected="timingConnected" :busy="busy || !!pendingCommand" :error="timingError"
+                        :retry-available="!!pendingTiming" @request-duration="requestDuration" @retry="retryTiming"
+                    />
+                </section>
+                <p v-if="!timingConnected">Waiting for connection before changing the event.</p>
+                <button v-if="command" type="button" :disabled="!canCommand" @click="runCommand(command)">{{ commandLabel }}</button>
+                <button v-if="pendingCommand" type="button" :disabled="busy || !timingConnected" @click="retryCommand">Retry {{ pendingCommand.command }}</button>
+                <p v-if="state.phase === 'ready'">Prepare this round together. Start round publishes the next clue.</p>
+                <EventRoundResults v-if="reveal" :reveal="reveal" cumulative />
+            </template>
             <EventGameCreation :source-event-id="eventId" :host-uid="authUid || ''" :host-client="hostClient" />
         </section>
     </main>
@@ -285,7 +292,7 @@ export default {
                     this.roundCount = next.roundCount;
                     this.participants = next.participants;
                     this.error = '';
-                    this.observeTiming(client.session, eventId, true, next.state.roundId);
+                    this.observeTiming(client.session, eventId, next.state.phase !== 'complete', next.state.roundId);
                     if (this.setupRoundId !== next.state.roundId) this.authorize(epoch, client, eventId, next.state.roundId, this.scope);
                     this.loadReveal(epoch, client, eventId);
                 }, fail);

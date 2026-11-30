@@ -1,7 +1,7 @@
 <template>
     <section class="event-guest-session" :class="{ 'event-guest-session--playing': ['guessing', 'closed', 'reveal'].includes(phase) }" aria-live="polite">
         <template v-if="currentState">
-            <div class="event-guest-session__heading">
+            <div v-if="phase !== 'complete'" class="event-guest-session__heading">
                 <h2>Round {{ roundNumber }} of {{ currentState.roundCount }}</h2>
                 <EventRoundTimer
                     v-if="phase === 'guessing'" :round-id="currentState.roundId"
@@ -10,12 +10,11 @@
             </div>
             <p v-if="phase === 'lobby'" role="status">You’re ready. The host will start the first round.</p>
             <p v-else-if="phase === 'ready'" role="status">The next round is ready. Wait for the host to start.</p>
-            <p v-else-if="phase === 'complete'" role="status">The game is complete. Here are the final standings.</p>
-            <p v-if="loading" role="status">Loading the round…</p>
-            <p v-if="error" role="alert">We couldn’t confirm the round. Check your connection and retry.</p>
+            <p v-if="loading" role="status">{{ phase === 'complete' ? 'Loading final standings…' : 'Loading the round…' }}</p>
+            <p v-if="error" role="alert">{{ phase === 'complete' ? 'Final standings could not be loaded.' : 'We couldn’t confirm the round. Check your connection and retry.' }}</p>
             <button v-if="error" type="button" @click="refresh">Retry connection</button>
             <EventRoundPlay
-                v-if="activeRound" :key="playKey" :round="activeRound" :phase="effectivePhase"
+                v-if="phase !== 'complete' && activeRound" :key="playKey" :round="activeRound" :phase="effectivePhase"
                 :maps-loader="mapsLoader" :submission-state="submissionState" :submitted-guess="submittedGuess"
                 :event-id="eventId" :current-uid="currentUid" :connection-lost="phase === 'guessing' && !timingConnected"
                 :answer="authorizedReveal ? authorizedReveal.answer : null" @submit="submit"
@@ -81,7 +80,7 @@ export default {
         effectivePhase() {
             if (this.phase === 'guessing' && (!this.timingConnected || !this.timingKnown ||
                 !Number.isSafeInteger(this.nowMs) || this.timingExpired)) return 'closed';
-            return this.phase === 'complete' ? 'reveal' : this.phase;
+            return this.phase;
         },
     },
     watch: {
@@ -135,12 +134,12 @@ export default {
             this.loading = true;
             if (!this.submittedGuess && !this.submissionAttempt) this.submissionState = 'checking';
             const showReveal = ['reveal', 'complete'].includes(phase);
-            // Ready/lobby never prefetch a clue. Reveal refreshes need only the
-            // published answer and the guest's own immutable saved guess.
+            // The completed screen only needs the published final standings.
             try {
                 const publicRead = showReveal ? (this.reveal ? Promise.resolve(this.reveal) : client.getReveal(eventId, roundId)) :
                     (this.round ? Promise.resolve(this.round) : client.getClue(eventId, roundId));
-                const [publicResult, ownResult] = await Promise.allSettled([publicRead, client.getOwnGuess(eventId, roundId)]);
+                const ownRead = phase === 'complete' ? Promise.resolve(null) : client.getOwnGuess(eventId, roundId);
+                const [publicResult, ownResult] = await Promise.allSettled([publicRead, ownRead]);
                 if (!current()) return;
                 if (publicResult.status === 'fulfilled') {
                     const value = publicResult.value;
