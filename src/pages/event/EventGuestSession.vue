@@ -19,7 +19,7 @@
                 :maps-loader="mapsLoader" :submission-state="submissionState" :submitted-guess="submittedGuess"
                 :answer="authorizedReveal ? authorizedReveal.answer : null" @submit="submit"
             />
-            <EventRoundResults v-if="authorizedReveal" :reveal="authorizedReveal" :cumulative="true" :final="phase === 'complete'" />
+            <EventRoundResults v-if="authorizedReveal" :reveal="authorizedReveal" :current-uid="currentUid" :cumulative="true" :final="phase === 'complete'" />
         </template>
         <p v-else role="status">Event status is unavailable.</p>
     </section>
@@ -45,6 +45,7 @@ export default {
     components: { EventRoundPlay, EventRoundResults, EventRoundTimer },
     props: {
         eventId: { type: String, required: true },
+        currentUid: { type: String, default: '' },
         state: { type: Object, required: true },
         sessionClient: { type: Object, required: true },
         mapsLoader: { type: Function, default: null },

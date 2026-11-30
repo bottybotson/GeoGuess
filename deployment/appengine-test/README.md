@@ -9,6 +9,46 @@ verification. Preserve the existing hostname, firewall, scaling bounds and
 Firebase Hosting disabled state. No firewall update or deployment runs from any
 script in this folder.
 
+## Private release handoff
+
+The last recorded live release was built from `03b627e` and promoted as
+`rehearsal-20261102161540` on the default App Engine service in project
+`customgeoguess` (`europe-west`). The host is
+[customgeoguess.ew.r.appspot.com](https://customgeoguess.ew.r.appspot.com).
+That release backed up and applied the reviewed combined Realtime Database rules
+and seeded the two-round test lobby `multi-20261102161439`. The November 10
+inventory confirmed the version was serving with game creation disabled. See
+the [deployment record](https://github.com/bottybotson/GeoGuess/issues/80#issuecomment-6582264605)
+and [read-only follow-up](https://github.com/bottybotson/GeoGuess/issues/81#issuecomment-6767317373).
+
+1. Use the seven Vue Firebase browser settings and the restricted Maps browser
+   key (`VUE_APP_API_KEY`) from the secure build environment. The historical
+   deployment used a separate identity bound as
+   `GEOGUESS_FIREBASE_SERVICE_ACCOUNT_JSON` in Codex Cloud. Keep that binding
+   out of Vue, source control and staging. Confirm the runner can reach Google
+   APIs and the private host checks can run from an allowed testing device.
+2. Inventory the serving version, traffic, native firewall and deployment
+   permissions. The prior deployment identity could create versions, update
+   traffic, create/read Cloud Build jobs, transfer staged objects, and act as
+   the current runtime identity. See the
+   [IAM inventory](https://github.com/bottybotson/GeoGuess/issues/81#issuecomment-6606235114).
+   Build the reviewed source with the root public path and
+   emulators disabled, then run the hosting preflight and stage as described
+   below. The old workspace helper created and promoted a static version using
+   only `dist` and three root files. The current release needs the complete
+   reviewed stage, including the server files and lockfile.
+3. For the [mobile release](https://github.com/bottybotson/GeoGuess/issues/89),
+   create a new version on the existing default service with Node 22, F1 and
+   scaling bounds of zero to one. Keep game creation disabled pending
+   [#81](https://github.com/bottybotson/GeoGuess/issues/81). Preserve the native
+   IP allowlist and terminal deny rule, the disabled Firebase Hosting site, the
+   existing database rules, games and accounts. Keep the previous serving version
+   for rollback.
+4. Verify the candidate from allowed and denied networks, including direct
+   event routes, assets and alternate App Engine hostnames. Promote traffic
+   after verification, record the deployed commit and version, and smoke-test
+   the existing host, join and presenter links on the private hostname.
+
 The operation and security/retry contract is
 [host-game-creation-contract.md](../../docs/host-game-creation-contract.md).
 `POST /api/event-creations` accepts only `{sourceEventId,requestId}` (32 lowercase

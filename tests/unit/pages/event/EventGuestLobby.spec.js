@@ -262,9 +262,10 @@ describe('EventGuestLobby', () => {
         const projection = { formatVersion: 2, title: 'Party', phase: 'ready', roundId: 'r02', revision: 4,
             roundCount: 2, lastRevealedRoundId: 'r01', participants: [] };
         subscriptions[0].onChange(projection);
-        await finishProbe(wrapper, { status: 'rejoined' });
+        await finishProbe(wrapper, { status: 'rejoined', participant: { id: 'returning-guest' } });
         expect(wrapper.text()).toContain('Wait for the host');
         expect(wrapper.findComponent(EventGuestSession).props()).toMatchObject({
+            currentUid: 'returning-guest',
             sessionClient, state: { phase: 'ready', roundId: 'r02', revision: 4, roundCount: 2, lastRevealedRoundId: 'r01' },
         });
         expect(wrapper.findComponent(EventGuestRound).exists()).toBe(false);

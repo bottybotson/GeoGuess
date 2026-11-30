@@ -1,6 +1,18 @@
 <template>
     <main class="event-round-results" aria-live="polite">
         <h1>{{ final ? 'Final standings' : cumulative ? 'Overall standings' : 'Round results' }}</h1>
+        <section v-if="currentResult" class="event-round-results__summary" aria-label="Your result">
+            <h2>Your result</h2>
+            <p v-if="!currentResult.answered">No answer · 0 points</p>
+            <p v-else>
+                {{ currentResult.points }} points this round
+                <template v-if="currentResult.distance !== null"> · {{ currentResult.distance }} km away</template>
+            </p>
+            <p v-if="currentRank !== null">
+                {{ cumulative ? 'Overall rank' : 'Round rank' }} {{ currentRank }}
+                <template v-if="cumulative"> · {{ currentResult.totalPoints }} total points</template>
+            </p>
+        </section>
         <section v-if="validReveal" class="event-round-results__answer" aria-label="Correct location">
             <h2>Correct location</h2>
             <details>
@@ -31,6 +43,8 @@ function validCoords(value) {
         value.lat >= -90 && value.lat <= 90 && value.lng >= -180 && value.lng <= 180;
 }
 
+const resultScore = (item, cumulative) => cumulative ? (item.totalPoints ?? -1) : item.points;
+
 export default {
     name: 'EventRoundResults',
     props: {
@@ -40,6 +54,15 @@ export default {
         final: { type: Boolean, default: false },
     },
     computed: {
+        currentResult() {
+            return this.currentUid ? this.sortedResults.find(item => item.uid === this.currentUid) : null;
+        },
+        currentRank() {
+            if (!this.currentResult) return null;
+            const score = resultScore(this.currentResult, this.cumulative);
+            if (score < 0) return null;
+            return 1 + this.sortedResults.filter(item => resultScore(item, this.cumulative) > score).length;
+        },
         validReveal() {
             return !!this.reveal && typeof this.reveal.roundId === 'string' &&
                 validCoords(this.reveal.answer) && !!this.reveal.results &&
@@ -63,8 +86,8 @@ export default {
                         : null,
                 };
             }).filter(Boolean).sort((a, b) => {
-                const score = item => this.cumulative ? (item.totalPoints === null ? -1 : item.totalPoints) : item.points;
-                return score(b) - score(a) || (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0);
+                return resultScore(b, this.cumulative) - resultScore(a, this.cumulative) ||
+                    (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0);
             });
         },
     },
@@ -76,6 +99,8 @@ export default {
 .event-round-results h1 { margin: 0 0 1rem; font-size: clamp(2rem, 5vw, 3rem); }
 .event-round-results h2 { margin: 0 0 0.5rem; font-size: 1.5rem; }
 .event-round-results__answer, .event-round-results__list { margin: 0 auto 1.5rem; max-width: 60rem; }
+.event-round-results__summary { margin: 0 auto 1.5rem; max-width: 60rem; padding: 1rem; border: 2px solid #145b9e; border-radius: 0.4rem; }
+.event-round-results__summary p { margin: 0; }
 .event-round-results__answer p { margin: 0; overflow-wrap: anywhere; }
 .event-round-results ol { display: grid; gap: 0.5rem; margin: 0; padding-left: 2rem; }
 .event-round-results li { padding: 0.5rem; border-bottom: 1px solid #8a969f; }
