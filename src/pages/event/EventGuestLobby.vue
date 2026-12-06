@@ -1,9 +1,9 @@
 <template>
     <main class="event-guest-lobby" :class="{ 'event-guest-lobby--playing': joinState === 'joined' && ['guessing', 'closed', 'reveal'].includes(phase) }">
         <header class="event-guest-lobby__header">
-            <h1>{{ title }}</h1>
+            <h1>{{ title || eventText('common.eventTitle') }}</h1>
             <p class="event-guest-lobby__phase">{{ phaseMessage }}</p>
-            <p class="event-guest-lobby__count">{{ guestCount }} guests in the lobby</p>
+            <p class="event-guest-lobby__count">{{ eventCount('common.lobbyCount', guestCount) }}</p>
         </header>
 
         <EventGuestSession
@@ -17,7 +17,7 @@
         <EventJoinForm v-else :state="joinState" @join="join" />
 
         <p v-if="connectionError" class="event-guest-lobby__connection" role="status" aria-live="polite">
-            We couldn’t connect to the lobby. Check your connection and retry.
+            {{ eventText('lobby.connectionError') }}
         </p>
         <button
             v-if="connectionError || joinState === 'error'"
@@ -26,28 +26,30 @@
             :disabled="retrying"
             @click="retry"
         >
-            {{ retrying ? 'Reconnecting…' : 'Retry connection' }}
+            {{ retrying ? eventText('common.reconnecting') : eventText('common.retryConnection') }}
         </button>
     </main>
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 import EventJoinForm from '@/components/event/EventJoinForm.vue';
 import EventGuestRound from './EventGuestRound.vue';
 import EventGuestSession from './EventGuestSession.vue';
 import { validSessionState } from '@/event/version';
 
 const PHASES = {
-    lobby: 'The lobby is open. The host will start the game.',
-    ready: 'The next round is ready. Wait for the host to start.',
-    guessing: 'The game is in progress.',
-    closed: 'Guessing is closed. The host will reveal the results.',
-    reveal: 'The host is revealing the round.',
-    complete: 'The event is complete.',
+    lobby: 'common.lobbyOpen',
+    ready: 'common.roundReady',
+    guessing: 'lobby.inProgress',
+    closed: 'common.guessingClosed',
+    reveal: 'lobby.reveal',
+    complete: 'common.eventComplete',
 };
 
 export default {
     name: 'EventGuestLobby',
+    mixins: [eventLanguage],
     inheritAttrs: false,
     components: { EventJoinForm, EventGuestRound, EventGuestSession },
     props: {
@@ -59,7 +61,7 @@ export default {
     },
     data() {
         return {
-            title: 'Birthday GeoGuess',
+            title: '',
             phase: 'unavailable',
             formatVersion: null,
             sessionState: null,
@@ -77,8 +79,8 @@ export default {
     computed: {
         phaseMessage() {
             return Object.prototype.hasOwnProperty.call(PHASES, this.phase)
-                ? PHASES[this.phase]
-                : 'Event status is unavailable.';
+                ? this.eventText(PHASES[this.phase])
+                : this.eventText('common.statusUnavailable');
         },
     },
     watch: {
@@ -123,7 +125,7 @@ export default {
             const eventId = this.eventId;
             let disposeSubscription = null;
             let subscriptionFailed = false;
-            this.title = 'Birthday GeoGuess';
+            this.title = '';
             this.phase = 'unavailable';
             this.formatVersion = null;
             this.sessionState = null;
@@ -169,7 +171,7 @@ export default {
                         }
                         if (this.sessionState && revision < this.sessionState.revision) return;
                         this.sessionState = { ...state, roundCount };
-                        this.title = typeof safeProjection.title === 'string' ? safeProjection.title : 'Birthday GeoGuess';
+                        this.title = typeof safeProjection.title === 'string' ? safeProjection.title : '';
                         this.phase = phase;
                         this.guestCount = safeProjection.participants.length;
                         return;
@@ -177,7 +179,7 @@ export default {
                     this.sessionState = null;
                     this.formatVersion = safeProjection.formatVersion === undefined || safeProjection.formatVersion === 1 ? 1 : null;
                     const publicTitle = typeof safeProjection.title === 'string'
-                        ? safeProjection.title : 'Birthday GeoGuess';
+                        ? safeProjection.title : '';
                     const publicPhase = this.formatVersion === 1 && safeProjection.phase !== 'ready' && Object.prototype.hasOwnProperty.call(PHASES, safeProjection.phase)
                         ? safeProjection.phase : 'unavailable';
                     const participants = Array.isArray(safeProjection.participants)

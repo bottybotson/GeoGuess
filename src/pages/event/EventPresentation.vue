@@ -1,31 +1,31 @@
 <template>
     <div class="event-presentation-page" aria-live="polite">
         <section v-if="status === 'loading'" class="event-presentation-page__message" role="status">
-            <h1>Connecting to the presentation</h1>
-            <p>Loading the public event view…</p>
+            <h1>{{ eventText('presenter.connecting') }}</h1>
+            <p>{{ eventText('presenter.loading') }}</p>
         </section>
 
         <section v-else-if="status === 'error'" class="event-presentation-page__message" role="status">
-            <h1>Presentation connection lost</h1>
-            <p>{{ errorMessage }}</p>
-            <button type="button" class="event-presentation-page__retry" style="min-height: 48px" @click="retry">Reconnect</button>
+            <h1>{{ eventText('presenter.connectionLost') }}</h1>
+            <p>{{ eventText(errorMessage) }}</p>
+            <button type="button" class="event-presentation-page__retry" style="min-height: 48px" @click="retry">{{ eventText('common.reconnect') }}</button>
         </section>
 
         <section v-else-if="status === 'unavailable'" class="event-presentation-page__message" role="status">
-            <h1>Presentation unavailable</h1>
-            <p>The public event details are unavailable right now.</p>
-            <button type="button" class="event-presentation-page__retry" style="min-height: 48px" @click="retry">Reconnect</button>
+            <h1>{{ eventText('presenter.unavailable') }}</h1>
+            <p>{{ eventText('presenter.detailsUnavailable') }}</p>
+            <button type="button" class="event-presentation-page__retry" style="min-height: 48px" @click="retry">{{ eventText('common.reconnect') }}</button>
         </section>
 
         <template v-else-if="projection">
             <template v-if="isV2">
-                <main class="event-presentation-page__multi" aria-label="Event presentation">
+                <main class="event-presentation-page__multi" :aria-label="eventText('presenter.title')">
                     <header class="event-presentation-page__heading">
                         <p class="event-presentation-page__event-title">{{ projection.title }}</p>
                         <template v-if="!eventComplete">
                             <h1>{{ phaseHeading }}</h1>
                             <p class="event-presentation-page__phase">{{ phaseMessage }}</p>
-                            <p class="event-presentation-page__round">Round {{ currentRoundNumber }} of {{ roundCount }}</p>
+                            <p class="event-presentation-page__round">{{ eventText('common.roundOf', { round: currentRoundNumber, count: roundCount }) }}</p>
                         </template>
                     </header>
 
@@ -48,25 +48,25 @@
                             :maps-loader="mapsLoader" :answer="currentStandingsReveal.answer" :selected="null" :disabled="true"
                         />
                         <p :class="mapsLoader ? 'event-presentation-page__map-caption' : 'event-presentation-page__map-fallback'">
-                            Correct location: {{ coordinateText(currentStandingsReveal.answer) }}
+                            {{ eventText('presenter.locationCaption', { coordinates: coordinateText(currentStandingsReveal.answer) }) }}
                         </p>
                     </template>
 
                     <section v-if="revealError" class="event-presentation-page__notice" role="status">
-                        <p>Published results could not be loaded.</p>
-                        <button type="button" @click="retryReveal">Retry results</button>
+                        <p>{{ eventText('presenter.publishedError') }}</p>
+                        <button type="button" @click="retryReveal">{{ eventText('presenter.retryResults') }}</button>
                     </section>
                     <p v-else-if="revealLoading || (eventComplete && !currentStandingsReveal)" class="event-presentation-page__notice" role="status">
-                        {{ eventComplete ? 'Loading final standings…' : 'Loading published results…' }}
+                        {{ eventComplete ? eventText('common.loadingFinal') : eventText('presenter.loadingPublished') }}
                     </p>
 
                     <EventRoundResults v-if="currentStandingsReveal" :reveal="currentStandingsReveal" cumulative :final="eventComplete" />
                     <p v-else-if="!eventComplete && !revealLoading && !revealError" class="event-presentation-page__notice" role="status">
-                        Standings will appear after the host reveals the first round.
+                        {{ eventText('presenter.standingsPending') }}
                     </p>
 
-                    <section v-if="!eventComplete" class="event-presentation-page__guests" aria-label="Guests">
-                        <p>{{ projection.participants.length }} of 50 guests</p>
+                    <section v-if="!eventComplete" class="event-presentation-page__guests" :aria-label="eventText('common.guests')">
+                        <p>{{ eventText('common.capacity', { count: projection.participants.length }) }}</p>
                         <ul><li v-for="person in projection.participants" :key="person.id">{{ person.nickname }}</li></ul>
                     </section>
                 </main>
@@ -74,8 +74,8 @@
             <template v-else>
                 <section v-if="roundClient && projection.phase === 'reveal'" class="event-presentation-page__results">
                     <EventRoundResults v-if="publicReveal" :reveal="publicReveal" />
-                    <p v-else role="status">{{ revealError ? 'Results could not be loaded.' : 'Loading results…' }}</p>
-                    <button v-if="revealError" type="button" class="event-presentation-page__retry" @click="retryReveal">Reconnect</button>
+                    <p v-else role="status">{{ revealError ? eventText('presenter.resultsError') : eventText('presenter.loadingResults') }}</p>
+                    <button v-if="revealError" type="button" class="event-presentation-page__retry" @click="retryReveal">{{ eventText('common.reconnect') }}</button>
                 </section>
                 <template v-else>
                     <EventRoundTimer
@@ -95,6 +95,7 @@
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 import EventLobbyPresentation from '@/components/event/EventLobbyPresentation.vue';
 import EventJoinQr, { sanitizeJoinUrl } from '@/components/event/EventJoinQr.vue';
 import EventRoundResults from '@/components/event/EventRoundResults.vue';
@@ -156,7 +157,7 @@ function validReveal(value, roundId) {
 export default {
     name: 'EventPresentation',
     inheritAttrs: false,
-    mixins: [timingView],
+    mixins: [timingView, eventLanguage],
     components: { EventLobbyPresentation, EventJoinQr, EventRoundResults, EventRoundTimer, EventGuessMap },
     props: {
         eventId: { type: String, required: true },
@@ -178,17 +179,18 @@ export default {
         currentRoundNumber() { return this.sessionState ? Number(this.sessionState.roundId.slice(1)) : 1; },
         phaseHeading() {
             if (!this.sessionState) return '';
-            return this.sessionState.phase === 'lobby' ? 'Waiting for the host' : `Round ${this.currentRoundNumber}`;
+            return this.sessionState.phase === 'lobby' ? this.eventText('presenter.waitHost') :
+                this.eventText('common.roundLabel', { round: this.currentRoundNumber });
         },
         phaseMessage() {
-            const messages = { lobby: 'The host will start the first round when everyone is ready.',
-                ready: 'The host is preparing this round. Take your time.', guessing: 'Guests are exploring and placing their guesses.',
-                closed: 'Guessing is closed. The host will reveal the results.', reveal: 'The host has revealed this round.' };
-            return this.sessionState ? messages[this.sessionState.phase] : 'Connecting to round status…';
+            const messages = { lobby: 'presenter.firstRound',
+                ready: 'presenter.roundPreparation', guessing: 'presenter.placingGuesses',
+                closed: 'common.guessingClosed', reveal: 'presenter.revealedRound' };
+            return this.eventText((this.sessionState && messages[this.sessionState.phase]) || 'presenter.connectingRound');
         },
     },
     data() {
-        return { status: 'loading', errorMessage: 'Check the connection and reconnect when ready.',
+        return { status: 'loading', errorMessage: 'presenter.checkConnection',
             projection: null, sessionState: null, epoch: 0, disposers: [], connectScheduled: false,
             publicReveal: null, standingsReveal: null, standingsRoundId: null,
             revealError: false, revealLoading: false, revealEpoch: 0, protocolVersion: null };
@@ -310,7 +312,7 @@ export default {
         retry() { this.connect(); },
         onTimingViewError() {
             if (this.status === 'ready') {
-                this.status = 'error'; this.errorMessage = 'The public event connection was lost. Reconnect to continue.';
+                this.status = 'error'; this.errorMessage = 'presenter.publicConnectionLost';
             }
         },
         async loadLatestReveal(epoch) {

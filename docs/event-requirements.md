@@ -16,6 +16,7 @@ A single, live, host-led GeoGuessr-style game at a birthday celebration. Locatio
 
 | ID | Priority | Requirement | Observable acceptance condition |
 | --- | --- | --- | --- |
+| R00 | P0 | Swiss Standard German by default | The player, host, setup and presenter screens default to standard written German for Switzerland (`de-CH`), using Swiss spelling with `ss` in place of `ß`. Include prompts, controls, validation, connection messages, map labels and standings. Offer **Deutsch (Schweiz)** and **English** through an accessible language control that does not cover the map, timer or game controls. Apply the choice immediately, remember it on that device, and preserve the current round, pin and login while switching. |
 | R01 | P0 | Host-led single session | Organizer can open a lobby, start a common game, reveal each result, and move everyone through the same ordered rounds. No arbitrary drop-in game mode is required. |
 | R02 | P0 | Phone/browser joining | Guest scans a QR code or opens its URL, enters a nickname, and joins without creating an account. Lobby clearly shows who is present; max 50 playing guests. |
 | R03 | P0 | Accessible first round | The first curated round allows a gentle introduction with no forced fast progression; host can explain how to play. Using the real-world event venue is optional and must not block development or rehearsal. |
@@ -31,6 +32,7 @@ A single, live, host-led GeoGuessr-style game at a birthday celebration. Locatio
 | R11 | P1 | Convenient event setup | Prefer a reproducible way to save, validate, and edit the ordered round configuration without code changes; a simple configuration file is acceptable for an initial event. |
 | R12 | P2 | Optional personal media | Host may show personal/historical photos or stories **after** guesses are locked. Not required for the guessing phase, because such imagery may make the location too obvious. |
 | R13 | P1 | Separate admin and presentation pages | Prefer a dedicated host/admin page for settings and live controls plus a separate spectator/presentation URL. Changing admin settings or navigating the admin page must not disrupt the projected view. Role/access boundaries remain required by R01/R07 even before this convenience is delivered. |
+| R14 | P2 | Optional host passkey sign-in | Let an authorized host enrol a passkey for a trusted device, keep the event tied to the same host identity, and provide a recovery method. The private key stays under the device or passkey manager’s control. Guests continue to join without an account. |
 
 ## Explicit boundaries
 

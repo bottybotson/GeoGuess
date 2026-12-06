@@ -3,7 +3,8 @@ import EventRoundPlay from '@/components/event/EventRoundPlay.vue';
 
 const round = { id: 'r1', panoramaId: 'pano-1', heading: 90, pitch: 2 };
 const mapStub = {
-    props: ['selected', 'disabled', 'mapsLoader', 'answer', 'active', 'fill', 'gestureHandling'],
+    props: { selected: Object, disabled: Boolean, mapsLoader: Function, answer: Object,
+        active: Boolean, fill: Boolean, gestureHandling: String, compareGuess: Boolean },
     template: '<button class="map-stub" :disabled="disabled" @click="$emit(\'select\', { lat: 10, lng: 20 })">map</button>',
 };
 const panoramaStub = { props: ['round', 'mapsLoader', 'active', 'fill'], template: '<div class="panorama-stub"></div>' };
@@ -116,7 +117,7 @@ describe('EventRoundPlay', () => {
         expect(wrapper.find('.event-round-play__instruction').exists()).toBe(false);
         await wrapper.setProps({ phase: 'reveal' });
         expect(wrapper.findComponent(mapStub).vm).toBe(map);
-        expect(wrapper.findComponent(mapStub).props()).toMatchObject({ answer, disabled: true, selected: null });
+        expect(wrapper.findComponent(mapStub).props()).toMatchObject({ answer, disabled: true, selected: null, compareGuess: true });
         expect(wrapper.find('.event-round-play__controls').exists()).toBe(false);
         expect(wrapper.find('.panorama-stub').exists()).toBe(false);
         await wrapper.setProps({ submittedGuess: saved, submissionState: 'accepted' });

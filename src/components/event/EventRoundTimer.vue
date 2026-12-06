@@ -1,14 +1,16 @@
 <template>
-    <section class="event-round-timer" aria-label="Round time">
+    <section class="event-round-timer" :aria-label="eventText('timer.label')">
         <p class="event-round-timer__value" aria-live="off">{{ message }}</p>
     </section>
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 import { validTiming } from '@/event/timing';
 
 export default {
     name: 'EventRoundTimer',
+    mixins: [eventLanguage],
     props: {
         timing: { type: Object, default: null },
         roundId: { type: String, default: 'r1' },
@@ -18,16 +20,17 @@ export default {
     computed: {
         message() {
             if (!this.connected || !Number.isSafeInteger(this.nowMs) || this.nowMs <= 0) {
-                return 'Waiting for connection';
+                return this.eventText('common.waitConnection');
             }
-            if (this.timing === null) return 'No time limit';
-            if (!validTiming(this.timing, this.roundId)) return 'Waiting for connection';
+            if (this.timing === null) return this.eventText('timer.noLimit');
+            if (!validTiming(this.timing, this.roundId)) return this.eventText('common.waitConnection');
             const remaining = Math.max(0, this.timing.deadlineMs - this.nowMs);
-            if (remaining === 0) return 'Time is up—waiting for host';
+            if (remaining === 0) return this.eventText('timer.expired');
             const totalSeconds = Math.ceil(remaining / 1000);
             const minutes = Math.floor(totalSeconds / 60);
             const seconds = totalSeconds % 60;
-            return `Time remaining: ${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+            const time = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+            return this.eventText('timer.remaining', { time });
         },
     },
 };

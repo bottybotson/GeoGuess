@@ -1,22 +1,22 @@
 <template>
     <main class="event-presentation" aria-live="polite">
         <header class="event-presentation__header">
-            <h1 class="event-presentation__title">{{ title }}</h1>
+            <h1 class="event-presentation__title">{{ title || eventText('common.eventTitle') }}</h1>
             <p class="event-presentation__count">
-                {{ participants.length }} of 50 guests
+                {{ eventText('common.capacity', { count: participants.length }) }}
             </p>
         </header>
 
-        <section class="event-presentation__status" aria-label="Event status">
+        <section class="event-presentation__status" :aria-label="eventText('common.status')">
             <p>{{ phaseMessage }}</p>
             <div v-if="isLobby && joinUrl" class="event-presentation__join">
-                <span class="event-presentation__join-label">Join at:</span>
+                <span class="event-presentation__join-label">{{ eventText('presenter.joinAt') }}</span>
                 <span class="event-presentation__join-url">{{ joinUrl }}</span>
             </div>
         </section>
 
-        <section class="event-presentation__guests" aria-label="Guests">
-            <h2>Guests</h2>
+        <section class="event-presentation__guests" :aria-label="eventText('common.guests')">
+            <h2>{{ eventText('common.guests') }}</h2>
             <p v-if="participants.length === 0" class="event-presentation__empty">
                 {{ emptyGuestsMessage }}
             </p>
@@ -30,21 +30,23 @@
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 const PHASE_MESSAGES = {
-    lobby: 'The lobby is open. The host will start the game.',
-    guessing: 'Guessing is in progress. Results will be shown after the host reveals them.',
-    closed: 'Guessing is closed. The host will reveal the results.',
-    reveal: 'The host is revealing the round. Round results are not available yet.',
-    complete: 'The event is complete. Final results are not available yet.',
+    lobby: 'common.lobbyOpen',
+    guessing: 'presenter.guessing',
+    closed: 'common.guessingClosed',
+    reveal: 'presenter.revealPending',
+    complete: 'presenter.completePending',
 };
 
 export default {
     name: 'EventLobbyPresentation',
+    mixins: [eventLanguage],
     inheritAttrs: false,
     props: {
         title: {
             type: String,
-            default: 'Birthday GeoGuess',
+            default: '',
         },
         phase: {
             type: String,
@@ -65,19 +67,19 @@ export default {
         },
         phaseMessage() {
             return Object.prototype.hasOwnProperty.call(PHASE_MESSAGES, this.phase)
-                ? PHASE_MESSAGES[this.phase]
-                : 'Event status is unavailable.';
+                ? this.eventText(PHASE_MESSAGES[this.phase])
+                : this.eventText('common.statusUnavailable');
         },
         emptyGuestsMessage() {
             if (this.phase === 'lobby') {
-                return 'Guests are welcome and waiting for the host.';
+                return this.eventText('presenter.guestsWaiting');
             }
 
-            if (this.phaseMessage === 'Event status is unavailable.') {
-                return 'Guest list is unavailable.';
+            if (!Object.prototype.hasOwnProperty.call(PHASE_MESSAGES, this.phase)) {
+                return this.eventText('presenter.guestListUnavailable');
             }
 
-            return 'No guests are currently listed.';
+            return this.eventText('presenter.noGuests');
         },
     },
 };

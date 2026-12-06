@@ -1,14 +1,15 @@
 <template>
-    <figure v-if="joinUrl" class="event-join-qr" aria-label="Scan this QR code to join the game">
-        <img v-if="imageUrl" class="event-join-qr__image" :src="imageUrl" alt="QR code for the public guest join page">
+    <figure v-if="joinUrl" class="event-join-qr" :aria-label="eventText('join.qrLabel')">
+        <img v-if="imageUrl" class="event-join-qr__image" :src="imageUrl" :alt="eventText('join.qrAlt')">
         <p v-else-if="error" class="event-join-qr__fallback" role="status">
-            QR code unavailable. Use the join link shown on this screen.
+            {{ eventText('join.qrError') }}
         </p>
-        <figcaption>Scan to join the game</figcaption>
+        <figcaption>{{ eventText('join.qrCaption') }}</figcaption>
     </figure>
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 import qrcode from 'qrcode-generator';
 
 export function sanitizeJoinUrl(value, eventId) {
@@ -27,6 +28,7 @@ export function sanitizeJoinUrl(value, eventId) {
 
 export default {
     name: 'EventJoinQr',
+    mixins: [eventLanguage],
     props: {
         eventId: { type: String, required: true },
         joinUrl: { type: String, default: '' },

@@ -1,23 +1,23 @@
 <template>
     <main class="event-host">
-        <h1>Host the birthday game</h1>
+        <h1>{{ eventText('host.heading') }}</h1>
 
         <form v-if="!authenticated" class="event-host__sign-in" @submit.prevent="signIn">
-            <label for="event-host-email">Host email</label>
+            <label for="event-host-email">{{ eventText('host.email') }}</label>
             <input id="event-host-email" v-model="email" type="email" autocomplete="username" required>
-            <label for="event-host-password">Password</label>
+            <label for="event-host-password">{{ eventText('host.password') }}</label>
             <input id="event-host-password" v-model="password" type="password" autocomplete="current-password" required>
-            <button type="submit" :disabled="busy || authError || authUid === undefined || !readyToSignIn">{{ busy ? 'Please wait…' : 'Sign in' }}</button>
+            <button type="submit" :disabled="busy || authError || authUid === undefined || !readyToSignIn">{{ busy ? eventText('host.pleaseWait') : eventText('host.signIn') }}</button>
         </form>
 
-        <p v-if="message" class="event-host__message" role="status" aria-live="polite">{{ message }}</p>
-        <p v-if="error" class="event-host__error" role="alert">{{ error }}</p>
-        <button v-if="authError || ((error || timingError) && authenticated)" type="button" :disabled="busy" @click="reconnect">Reconnect</button>
+        <p v-if="message" class="event-host__message" role="status" aria-live="polite">{{ eventText(message) }}</p>
+        <p v-if="error" class="event-host__error" role="alert">{{ eventText(error) }}</p>
+        <button v-if="authError || ((error || timingError) && authenticated)" type="button" :disabled="busy" @click="reconnect">{{ eventText('common.reconnect') }}</button>
 
-        <section v-if="authenticated && authorized" class="event-host__session" aria-label="Host controls">
-            <button type="button" :disabled="busy" @click="signOut">Sign out</button>
+        <section v-if="authenticated && authorized" class="event-host__session" :aria-label="eventText('host.controls')">
+            <button type="button" :disabled="busy" @click="signOut">{{ eventText('host.signOut') }}</button>
             <template v-if="authorized">
-                <section v-if="phase === 'guessing'" class="event-host__timing" aria-label="Round timing">
+                <section v-if="phase === 'guessing'" class="event-host__timing" :aria-label="eventText('host.roundTiming')">
                     <EventRoundTimer :timing="timing" :now-ms="nowMs" :connected="timingConnected" />
                     <EventTimingControls
                         :timing="timing" :now-ms="nowMs" :connected="timingConnected"
@@ -25,21 +25,21 @@
                         @request-duration="requestDuration" @retry="retryTiming"
                     />
                 </section>
-                <h2>{{ title }}</h2>
+                <h2>{{ title || eventText('common.eventTitle') }}</h2>
                 <p>{{ phaseMessage }}</p>
-                <p>{{ guestCount }} {{ guestCount === 1 ? 'guest' : 'guests' }} in the lobby</p>
-                <ul v-if="participants.length" aria-label="Guests">
+                <p>{{ eventCount('common.lobbyCount', guestCount) }}</p>
+                <ul v-if="participants.length" :aria-label="eventText('common.guests')">
                     <li v-for="participant in participants" :key="participant.id">{{ participant.nickname }}</li>
                 </ul>
 
                 <button v-if="phase === 'lobby'" type="button" :disabled="busy || guestCount < 1" @click="runCommand('start')">
-                    Start game
+                    {{ eventText('host.startGame') }}
                 </button>
                 <button v-if="phase === 'guessing'" type="button" :disabled="busy" @click="runCommand('close')">
-                    Close guessing
+                    {{ eventText('host.closeGuessing') }}
                 </button>
                 <button v-if="phase === 'closed'" type="button" :disabled="busy" @click="runCommand('reveal')">
-                    Reveal results
+                    {{ eventText('host.revealResults') }}
                 </button>
                 <EventRoundResults v-if="phase === 'reveal' && reveal" :reveal="reveal" />
                 <EventGameCreation :source-event-id="eventId" :host-uid="authUid || ''" :host-client="hostClient" />
@@ -49,6 +49,7 @@
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 import EventRoundResults from '@/components/event/EventRoundResults.vue';
 import EventRoundTimer from '@/components/event/EventRoundTimer.vue';
 import EventTimingControls from '@/components/event/EventTimingControls.vue';
@@ -74,7 +75,7 @@ function safeProjection(value) {
 export default {
     name: 'EventLegacyHost',
     inheritAttrs: false,
-    mixins: [timingView],
+    mixins: [timingView, eventLanguage],
     components: { EventRoundResults, EventRoundTimer, EventTimingControls, EventGameCreation },
     props: {
         eventId: { type: String, required: true },
@@ -86,13 +87,13 @@ export default {
             password: '',
             authenticated: false,
             authorized: false,
-            title: 'Birthday GeoGuess',
+            title: '',
             phase: 'unavailable',
             participants: [],
             privateSetup: null,
             reveal: null,
             error: '',
-            message: 'Checking for a saved host session…',
+            message: 'host.checkSession',
             busy: false,
             epoch: 0,
             disposer: null,
@@ -110,13 +111,13 @@ export default {
         guestCount() { return this.participants.length; },
         readyToSignIn() { return this.email.trim().length > 0 && this.password.length > 0; },
         phaseMessage() {
-            return {
-                lobby: 'The lobby is open.',
-                guessing: 'Guests are guessing.',
-                closed: 'Guessing is closed. You can reveal the results.',
-                reveal: 'The results are revealed.',
-                complete: 'The event is complete.',
-            }[this.phase] || 'Event status is unavailable.';
+            return this.eventText({
+                lobby: 'host.lobbyOpen',
+                guessing: 'host.guestsGuessing',
+                closed: 'host.guessingClosed',
+                reveal: 'host.resultsRevealed',
+                complete: 'common.eventComplete',
+            }[this.phase] || 'common.statusUnavailable');
         },
     },
     watch: {
@@ -157,7 +158,7 @@ export default {
             this.authUid = undefined;
             this.authError = false;
             this.error = '';
-            this.message = 'Checking for a saved host session…';
+            this.message = 'host.checkSession';
             this.busy = true;
             const authEpoch = this.authEpoch, client = this.hostClient, eventId = this.eventId;
             let cancelled = false, returned, disposed = false;
@@ -172,7 +173,7 @@ export default {
                 this.authUid = undefined;
                 this.authError = true;
                 this.message = '';
-                this.error = 'Host account status is unavailable. Reconnect to check host access.';
+                this.error = 'host.accountStatusError';
             };
             this.authDisposer = cancel;
             try {
@@ -186,7 +187,7 @@ export default {
                     // before checking access for a different account.
                     this.invalidateSession();
                     this.error = '';
-                    if (uid === null) this.message = 'Sign in with the host account to manage this event.';
+                    if (uid === null) this.message = 'host.signInPrompt';
                     else this.scheduleReconnect();
                 }, fail);
                 if (cancelled) release();
@@ -198,7 +199,7 @@ export default {
             this.privateSetup = null;
             this.reveal = null;
             this.participants = [];
-            this.title = 'Birthday GeoGuess';
+            this.title = '';
             this.phase = 'unavailable';
             this.pendingDeadlineMs = null;
             this.timingError = '';
@@ -225,7 +226,7 @@ export default {
             this.invalidateSession();
             this.password = '';
             this.error = '';
-            this.message = 'Checking for a saved host session…';
+            this.message = 'host.checkSession';
             if (this.connectScheduled) return;
             this.connectScheduled = true;
             this.$nextTick(() => {
@@ -241,13 +242,13 @@ export default {
             const eventId = this.eventId;
             this.busy = true;
             this.error = '';
-            this.message = 'Checking for a saved host session…';
+            this.message = 'host.checkSession';
             try {
                 const user = await client.restore();
                 if (!this.isCurrent(epoch, client, eventId)) return;
                 if ((user ? user.uid : null) !== this.authUid) return;
                 if (!user) {
-                    this.message = 'Sign in with the host account to manage this event.';
+                    this.message = 'host.signInPrompt';
                     return;
                 }
                 if (typeof user.uid !== 'string' || !user.uid) throw new Error('invalid-host-user');
@@ -256,7 +257,7 @@ export default {
             } catch (error) {
                 if (this.isCurrent(epoch, client, eventId)) {
                     this.clearPrivateState();
-                    this.error = 'We couldn’t restore the host session. Sign in to continue.';
+                    this.error = 'host.restoreSessionError';
                     this.message = '';
                 }
             } finally {
@@ -270,7 +271,7 @@ export default {
             if (!this.isCurrent(epoch, client, eventId)) return;
             this.privateSetup = setup;
             this.authorized = true;
-            this.message = 'Host controls are ready.';
+            this.message = 'host.ready';
             this.subscribe(epoch, client, eventId);
             if (this.phase === 'guessing') this.observeTiming(client, eventId);
         },
@@ -295,7 +296,7 @@ export default {
                     this.phase = 'unavailable';
                     this.participants = [];
                     this.reveal = null;
-                    this.error = 'Event status is unavailable. Reconnect to try again.';
+                    this.error = 'host.statusError';
                     return;
                 }
                 this.error = '';
@@ -311,7 +312,7 @@ export default {
                 this.phase = 'unavailable';
                 this.participants = [];
                 this.reveal = null;
-                this.error = 'The event connection was lost. Reconnect to try again.';
+                this.error = 'host.connectionLost';
                 try { disposeOnce(); } catch (error) { /* cleanup is best effort */ }
                 if (this.disposer === cancel) this.disposer = null;
             };
@@ -325,7 +326,7 @@ export default {
                     this.phase = 'unavailable';
                     this.participants = [];
                     this.reveal = null;
-                    this.error = 'The event connection was lost. Reconnect to try again.';
+                    this.error = 'host.connectionLost';
                     if (this.disposer === cancel) this.disposer = null;
                     disposeOnce();
                 }
@@ -339,7 +340,7 @@ export default {
                 this.reveal = value;
             } catch (error) {
                 if (this.isCurrent(epoch, client, eventId) && this.phase === 'reveal') {
-                    this.error = 'The revealed results are unavailable. Reconnect to try again.';
+                    this.error = 'host.revealedResultsError';
                 }
             }
         },
@@ -354,16 +355,16 @@ export default {
             this.password = '';
             this.busy = true;
             this.error = '';
-            this.message = 'Signing in…';
+            this.message = 'host.signingIn';
             try {
                 const user = await client.signIn(email, password);
                 if (!this.isCurrent(currentEpoch, client, eventId)) return;
-                this.message = 'Checking signed-in host access…';
+                this.message = 'host.checkAccess';
                 if (this.authUid && user && user.uid === this.authUid) await this.restore();
             } catch (error) {
                 if (this.isCurrent(currentEpoch, client, eventId)) {
                     this.clearPrivateState();
-                    this.error = 'We couldn’t sign in or load host access. Check the details and try again.';
+                    this.error = 'host.signInError';
                     this.message = '';
                 }
             } finally {
@@ -378,14 +379,14 @@ export default {
             const epoch = this.epoch;
             this.password = '';
             this.error = '';
-            this.message = 'Signing out…';
+            this.message = 'host.signingOut';
             this.busy = true;
             try {
                 await client.signOut();
-                if (this.isCurrent(epoch, client, this.eventId)) this.message = 'You are signed out.';
+                if (this.isCurrent(epoch, client, this.eventId)) this.message = 'host.signedOut';
             } catch (error) {
                 if (this.isCurrent(epoch, client, this.eventId)) {
-                    this.error = 'We couldn’t confirm sign-out. Host controls remain locked.';
+                    this.error = 'host.signOutError';
                     this.message = '';
                 }
             } finally {
@@ -399,17 +400,17 @@ export default {
             const eventId = this.eventId;
             this.busy = true;
             this.error = '';
-            this.message = 'Waiting for confirmation…';
+            this.message = 'host.waitConfirmation';
             try {
                 const result = await client[command](eventId);
                 if (!this.isCurrent(epoch, client, eventId)) return;
                 if (!result || !['started', 'already-started', 'closed', 'already-closed', 'revealed', 'already-revealed'].includes(result.status)) {
                     throw new Error('uncertain');
                 }
-                this.message = 'The event update was acknowledged.';
+                this.message = 'host.updateAcknowledged';
             } catch (error) {
                 if (this.isCurrent(epoch, client, eventId)) {
-                    this.error = 'We couldn’t confirm that update. Check the event status before trying again.';
+                    this.error = 'host.confirmStatus';
                     this.message = '';
                 }
             } finally {
@@ -435,7 +436,7 @@ export default {
                 await this.writePendingDeadline(epoch, client, eventId);
             } catch (error) {
                 if (this.isCurrent(epoch, client, eventId)) {
-                    this.timingError = 'The timing update was not confirmed. Check the event status before retrying.';
+                    this.timingError = 'host.timingCheckStatus';
                 }
             } finally {
                 if (this.isCurrent(epoch, client, eventId)) this.busy = false;
@@ -453,15 +454,15 @@ export default {
                 await this.writePendingDeadline(epoch, client, eventId);
             } catch (error) {
                 if (this.isCurrent(epoch, client, eventId)) {
-                    this.timingError = 'The timing update was not confirmed. Check the event status before retrying.';
+                    this.timingError = 'host.timingCheckStatus';
                 }
             } finally {
                 if (this.isCurrent(epoch, client, eventId)) this.busy = false;
             }
         },
         onTimingViewError() {
-            this.timingError = 'Timing connection lost. Reconnect to continue.';
-            this.error = 'The event connection was lost. Reconnect to try again.';
+            this.timingError = 'host.timingLost';
+            this.error = 'host.connectionLost';
             this.message = '';
         },
         async writePendingDeadline(epoch, client, eventId) {
@@ -471,7 +472,7 @@ export default {
             if (!result || !['set', 'already-set'].includes(result.status)) throw new Error('unconfirmed');
             this.pendingDeadlineMs = null;
             this.timingError = '';
-            this.message = 'The timing update was acknowledged.';
+            this.message = 'host.timingAcknowledged';
         },
     },
 };

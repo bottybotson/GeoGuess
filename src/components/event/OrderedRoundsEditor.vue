@@ -1,23 +1,23 @@
 <template>
     <section class="ordered-rounds" aria-labelledby="ordered-rounds-title">
-        <h2 id="ordered-rounds-title">Ordered rounds</h2>
-        <p>Prepare 1–20 locations in play order. Each round must be previewed and confirmed before export.</p>
+        <h2 id="ordered-rounds-title">{{ eventText('setup.orderedHeading') }}</h2>
+        <p>{{ eventText('setup.orderedHint') }}</p>
 
         <div class="ordered-rounds__actions">
-            <button type="button" :disabled="!canAdd" @click="addRound">Add round</button>
-            <span role="status">{{ rounds.length }} of {{ MAX_ROUNDS }} rounds</span>
+            <button type="button" :disabled="!canAdd" @click="addRound">{{ eventText('setup.addRound') }}</button>
+            <span role="status">{{ eventText('setup.roundCount', { count: rounds.length, limit: MAX_ROUNDS }) }}</span>
         </div>
 
         <ol class="ordered-rounds__list">
             <li v-for="(round, index) in rounds" :key="round.localId">
                 <div class="ordered-rounds__row">
                     <button type="button" class="ordered-rounds__select" :aria-current="activeId === round.localId ? 'step' : null" @click="activeId = round.localId">
-                        Round {{ index + 1 }} <span>{{ isConfirmed(round) ? 'Preview confirmed' : 'Needs preview' }}</span>
+                        {{ eventText('common.roundLabel', { round: index + 1 }) }} <span>{{ isConfirmed(round) ? eventText('setup.previewConfirmed') : eventText('setup.needsPreview') }}</span>
                     </button>
                     <div class="ordered-rounds__actions">
-                        <button type="button" :disabled="index === 0" :aria-label="`Move round ${index + 1} up`" @click="move(index, -1)">Move up</button>
-                        <button type="button" :disabled="index === rounds.length - 1" :aria-label="`Move round ${index + 1} down`" @click="move(index, 1)">Move down</button>
-                        <button type="button" :disabled="!canRemove" :aria-label="`Remove round ${index + 1}`" @click="remove(index)">Remove</button>
+                        <button type="button" :disabled="index === 0" :aria-label="eventText('setup.moveRoundUp', { round: index + 1 })" @click="move(index, -1)">{{ eventText('setup.moveUp') }}</button>
+                        <button type="button" :disabled="index === rounds.length - 1" :aria-label="eventText('setup.moveRoundDown', { round: index + 1 })" @click="move(index, 1)">{{ eventText('setup.moveDown') }}</button>
+                        <button type="button" :disabled="!canRemove" :aria-label="eventText('setup.removeRound', { round: index + 1 })" @click="remove(index)">{{ eventText('setup.remove') }}</button>
                     </div>
                 </div>
             </li>
@@ -25,24 +25,24 @@
 
         <template v-if="activeRound">
             <fieldset class="ordered-rounds__fields">
-                <legend>Round {{ activeIndex + 1 }} details</legend>
-                <label :for="fieldId('panoramaId')">Panorama ID</label>
+                <legend>{{ eventText('setup.roundDetails', { round: activeIndex + 1 }) }}</legend>
+                <label :for="fieldId('panoramaId')">{{ eventText('setup.panoramaId') }}</label>
                 <input :id="fieldId('panoramaId')" v-model="activeRound.panoramaId" autocomplete="off" spellcheck="false">
-                <label :for="fieldId('heading')">Heading (0 to less than 360)</label>
+                <label :for="fieldId('heading')">{{ eventText('setup.cameraHeading') }}</label>
                 <input :id="fieldId('heading')" v-model="activeRound.heading" inputmode="decimal" autocomplete="off">
-                <label :for="fieldId('pitch')">Pitch (-90 to 90)</label>
+                <label :for="fieldId('pitch')">{{ eventText('setup.cameraPitch') }}</label>
                 <input :id="fieldId('pitch')" v-model="activeRound.pitch" inputmode="decimal" autocomplete="off">
-                <label :for="fieldId('answerLat')">Answer latitude (-90 to 90)</label>
+                <label :for="fieldId('answerLat')">{{ eventText('setup.answerLat') }}</label>
                 <input :id="fieldId('answerLat')" v-model="activeRound.answerLat" inputmode="decimal" autocomplete="off">
-                <label :for="fieldId('answerLng')">Answer longitude (-180 to 180)</label>
+                <label :for="fieldId('answerLng')">{{ eventText('setup.answerLng') }}</label>
                 <input :id="fieldId('answerLng')" v-model="activeRound.answerLng" inputmode="decimal" autocomplete="off">
-                <label :for="fieldId('difficulty')">Difficulty in meters</label>
+                <label :for="fieldId('difficulty')">{{ eventText('setup.difficulty') }}</label>
                 <input :id="fieldId('difficulty')" v-model="activeRound.difficulty" inputmode="decimal" autocomplete="off">
             </fieldset>
 
             <section class="ordered-rounds__preview" aria-labelledby="ordered-preview-title">
-                <h3 id="ordered-preview-title">Round {{ activeIndex + 1 }} panorama preview</h3>
-                <p v-if="!previewValid" role="status">Enter a valid panorama ID, heading, and pitch to preview this round.</p>
+                <h3 id="ordered-preview-title">{{ eventText('setup.roundPreview', { round: activeIndex + 1 }) }}</h3>
+                <p v-if="!previewValid" role="status">{{ eventText('setup.previewRound') }}</p>
                 <EventPanoramaPreview
                     v-if="previewValid"
                     :key="previewKey"
@@ -52,14 +52,15 @@
                     :maps-loader="mapsLoader"
                     @choice="previewChoiceHandler"
                 />
-                <p v-if="previewValid && !isConfirmed(activeRound)" role="status">Confirm the successful preview for this round before export.</p>
-                <p v-if="previewValid && isConfirmed(activeRound)" role="status">This round’s current panorama and answer are confirmed.</p>
+                <p v-if="previewValid && !isConfirmed(activeRound)" role="status">{{ eventText('setup.confirmRound') }}</p>
+                <p v-if="previewValid && isConfirmed(activeRound)" role="status">{{ eventText('setup.confirmedRound') }}</p>
             </section>
         </template>
     </section>
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 import EventPanoramaPreview from '@/components/event/EventPanoramaPreview.vue';
 import {
     MAX_ROUNDS, createRound, confirmationKey, isConfirmed, roundValues,
@@ -68,6 +69,7 @@ import {
 
 export default {
     name: 'OrderedRoundsEditor',
+    mixins: [eventLanguage],
     components: { EventPanoramaPreview },
     props: { mapsLoader: { type: Function, required: true } },
     data() {
