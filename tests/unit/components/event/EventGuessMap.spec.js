@@ -1,9 +1,11 @@
 import { mount } from '@vue/test-utils';
 import EventGuessMap from '@/components/event/EventGuessMap.vue';
+import { createEventLanguage } from '@/lang/event-language';
 
 function makeMaps() {
     const listeners = [];
     const markers = [];
+    const line = { setPath: jest.fn(), setMap: jest.fn() };
     const map = { options: null, fitBounds: jest.fn(), setOptions: jest.fn() };
     const maps = {
         LatLngBounds: jest.fn(() => ({ extend: jest.fn() })),
@@ -13,10 +15,12 @@ function makeMaps() {
                 options,
                 setPosition: jest.fn((position) => { marker.position = position; }),
                 setMap: jest.fn((value) => { marker.map = value; }),
+                setTitle: jest.fn(),
             };
             markers.push(marker);
             return marker;
         }),
+        Polyline: jest.fn(() => line),
         event: {
             addListener: jest.fn((target, event, callback) => {
                 const listener = { target, event, callback, remove: jest.fn() };
@@ -25,7 +29,7 @@ function makeMaps() {
             }),
         },
     };
-    return { maps, map, markers, listeners };
+    return { maps, map, markers, listeners, line };
 }
 const click = (lat, lng) => ({ latLng: { lat: () => lat, lng: () => lng } });
 
@@ -78,47 +82,98 @@ describe('EventGuessMap', () => {
         expect(maps.event.addListener.mock.results[0].value.remove).toHaveBeenCalled();
     });
 
-    it('retains the map at reveal, labels both pins and fits them with padding and bounded zoom', async () => {
-        const { maps, map, markers, listeners } = makeMaps();
+    it('retains the phone map at reveal and fits clearly labeled pins joined by a dotted line', async () => {
+        const { maps, map, markers, listeners, line } = makeMaps();
         const guess = { lat: 10, lng: 20 };
         const answer = { lat: -10, lng: -30 };
-        const wrapper = await mounted({ mapsLoader: () => Promise.resolve(maps), selected: guess });
+        const wrapper = await mounted({ mapsLoader: () => Promise.resolve(maps), selected: guess, compareGuess: true, fill: true });
         await wrapper.setProps({ disabled: true });
         expect(markers).toHaveLength(1);
         expect(map.fitBounds).not.toHaveBeenCalled();
+        expect(maps.Polyline).not.toHaveBeenCalled();
+        expect(wrapper.find('[aria-label="Map legend"]').exists()).toBe(false);
         await wrapper.setProps({ answer });
         expect(maps.Map).toHaveBeenCalledTimes(1);
         expect(markers).toHaveLength(2);
-        expect(markers[0].options).toMatchObject({ label: { text: 'G' }, title: 'Your guess (G)' });
-        expect(markers[1].options).toMatchObject({ label: { text: 'A' }, title: 'Correct location (A)', position: answer });
-        expect(markers[0].options.icon).toBeDefined();
-        expect(markers[1].options.icon).toBeUndefined();
+        expect(markers[0].options).toMatchObject({ label: { text: 'G' }, title: 'Your guess' });
+        expect(markers[1].options).toMatchObject({ label: { text: 'A' }, title: 'Actual location', position: answer });
+        expect(markers[0].options.icon.path).not.toEqual(markers[1].options.icon.path);
+        expect(maps.Polyline).toHaveBeenCalledWith(expect.objectContaining({
+            map, path: [guess, answer], clickable: false, strokeOpacity: 0,
+            icons: [expect.objectContaining({ repeat: '12px', icon: expect.objectContaining({ fillOpacity: 1 }) })],
+        }));
         const bounds = maps.LatLngBounds.mock.results[0].value;
         expect(bounds.extend.mock.calls).toEqual([[answer], [guess]]);
-        expect(map.fitBounds).toHaveBeenCalledWith(bounds, { top: 56, right: 56, bottom: 56, left: 56 });
+        expect(map.fitBounds).toHaveBeenCalledWith(bounds, 32);
         expect(map.setOptions).toHaveBeenCalledWith({ maxZoom: 16 });
-        expect(wrapper.text()).toContain('A — Correct location · G — Your saved guess');
+        const legend = wrapper.find('[aria-label="Map legend"]');
+        expect(legend.text()).toContain('Actual location');
+        expect(legend.text()).toContain('Your guess');
+        expect(wrapper.find('[role="application"]').attributes('aria-label')).toBe('Round result map: your guess and actual location');
         // An answer map stays read-only even if a caller forgets disabled.
         await wrapper.setProps({ disabled: false });
         listeners[0].callback(click(1, 2));
         expect(wrapper.emitted('select')).toBeUndefined();
+        const lateGuess = { lat: 11, lng: 22 };
+        await wrapper.setProps({ selected: lateGuess });
+        expect(line.setPath).toHaveBeenLastCalledWith([lateGuess, answer]);
+        expect(maps.Polyline).toHaveBeenCalledTimes(1);
         wrapper.destroy();
         expect(listeners[0].remove).toHaveBeenCalledTimes(1);
         markers.forEach(marker => expect(marker.setMap).toHaveBeenLastCalledWith(null));
+        expect(line.setMap).toHaveBeenLastCalledWith(null);
     });
 
-    it('fits the correct location alone for no answer and removes reveal data when cleared', async () => {
-        const { maps, map, markers } = makeMaps();
+    it('fits the actual location alone for a missed guess and removes reveal data when cleared', async () => {
+        const { maps, map, markers, line } = makeMaps();
         const answer = { lat: 0, lng: 0 };
-        const wrapper = await mounted({ mapsLoader: () => Promise.resolve(maps), answer });
+        const wrapper = await mounted({ mapsLoader: () => Promise.resolve(maps), answer, compareGuess: true });
         expect(markers).toHaveLength(1);
         expect(markers[0].options.label.text).toBe('A');
         expect(maps.LatLngBounds.mock.results[0].value.extend.mock.calls).toEqual([[answer]]);
         expect(map.fitBounds).toHaveBeenCalledTimes(1);
         expect(wrapper.text()).toContain('No saved guess');
+        expect(wrapper.text()).toContain('Actual location');
+        expect(wrapper.find('[role="application"]').attributes('aria-label')).toBe('Round result map: actual location');
+        expect(maps.Polyline).not.toHaveBeenCalled();
+        await wrapper.setProps({ selected: { lat: 2, lng: 3 } });
+        expect(maps.Polyline).toHaveBeenCalledTimes(1);
         await wrapper.setProps({ answer: null });
         expect(markers[0].setMap).toHaveBeenLastCalledWith(null);
+        expect(line.setMap).toHaveBeenLastCalledWith(null);
         expect(wrapper.find('[aria-label="Map legend"]').exists()).toBe(false);
+        wrapper.destroy();
+    });
+
+    it('retains the presenter’s original marker and legend', async () => {
+        const { maps, markers } = makeMaps();
+        const wrapper = await mounted({ mapsLoader: () => Promise.resolve(maps), answer: { lat: 0, lng: 0 } });
+        expect(markers[0].options.icon).toBeUndefined();
+        expect(wrapper.text()).toContain('A — Correct location · No saved guess');
+        expect(maps.Polyline).not.toHaveBeenCalled();
+        wrapper.destroy();
+    });
+
+    it('updates the visible legend, map name and existing marker titles when the language changes', async () => {
+        const eventLanguage = createEventLanguage();
+        eventLanguage.locale = 'en';
+        const { maps, markers } = makeMaps();
+        const wrapper = mount(EventGuessMap, {
+            provide: { eventLanguage },
+            propsData: { mapsLoader: () => Promise.resolve(maps), compareGuess: true,
+                answer: { lat: 0, lng: 0 }, selected: { lat: 1, lng: 1 } },
+        });
+        await Promise.resolve();
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find('.event-guess-map-comparison').text()).toContain('Actual location');
+        eventLanguage.locale = 'de-CH';
+        await wrapper.vm.$nextTick();
+        const legend = wrapper.find('.event-guess-map-comparison');
+        expect(legend.text()).not.toContain('Actual location');
+        expect(legend.text()).toContain(eventLanguage.t('map.actualLocation'));
+        expect(wrapper.find('[role="application"]').attributes('aria-label')).toBe(eventLanguage.t('map.answerAndGuess'));
+        expect(markers[0].setTitle).toHaveBeenLastCalledWith(eventLanguage.t('map.yourGuess'));
+        expect(markers[1].setTitle).toHaveBeenLastCalledWith(eventLanguage.t('map.actualLocation'));
         wrapper.destroy();
     });
 

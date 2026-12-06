@@ -1,12 +1,12 @@
 <template>
     <section class="event-join" aria-labelledby="event-join-title">
-        <h1 id="event-join-title" class="event-join__title">Join the game</h1>
+        <h1 id="event-join-title" class="event-join__title">{{ eventText('join.heading') }}</h1>
         <p id="event-join-instructions" class="event-join__instructions">
-            Choose a nickname with 1–20 characters. No account is needed.
+            {{ eventText('join.instructions') }}
         </p>
 
         <form class="event-join__form" @submit.prevent="submit">
-            <label class="event-join__label" for="event-join-nickname">Nickname</label>
+            <label class="event-join__label" for="event-join-nickname">{{ eventText('join.nickname') }}</label>
             <input
                 id="event-join-nickname"
                 v-model="nickname"
@@ -18,7 +18,7 @@
                 :aria-describedby="'event-join-instructions event-join-count'"
             >
             <p id="event-join-count" class="event-join__count" aria-live="off">
-                {{ nicknameLength }} of 20 characters
+                {{ eventText('join.characters', { count: nicknameLength }) }}
             </p>
             <button
                 class="event-join__button"
@@ -26,7 +26,7 @@
                 :disabled="controlsDisabled || !isNicknameValid"
                 @click.prevent="submit"
             >
-                Join
+                {{ eventText('join.submit') }}
             </button>
         </form>
 
@@ -37,10 +37,12 @@
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 const KNOWN_STATES = ['idle', 'joining', 'joined', 'full', 'started', 'error'];
 
 export default {
     name: 'EventJoinForm',
+    mixins: [eventLanguage],
     inheritAttrs: false,
     props: {
         state: {
@@ -74,21 +76,21 @@ export default {
             return this.nicknameLength >= 1 && this.nicknameLength <= 20;
         },
         statusMessage() {
-            if (!this.isKnownState) return 'Joining is unavailable right now.';
+            if (!this.isKnownState) return this.eventText('join.unavailable');
 
             switch (this.state) {
                 case 'joining':
-                    return 'Joining the lobby. Please wait.';
+                    return this.eventText('join.joining');
                 case 'joined':
-                    return 'You’re in the lobby. Please wait for the host.';
+                    return this.eventText('join.joined');
                 case 'full':
-                    return 'This lobby is full. Please ask the host for help.';
+                    return this.eventText('join.full');
                 case 'started':
-                    return 'The game has already started. Please ask the host for help.';
+                    return this.eventText('join.started');
                 case 'error':
-                    return 'We couldn’t join just now. Check your connection and try again.';
+                    return this.eventText('join.connectionError');
                 default:
-                    return 'Enter a nickname and join when you’re ready.';
+                    return this.eventText('join.ready');
             }
         },
     },

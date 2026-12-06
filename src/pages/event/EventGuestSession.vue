@@ -2,17 +2,17 @@
     <section class="event-guest-session" :class="{ 'event-guest-session--playing': ['guessing', 'closed', 'reveal'].includes(phase) }" aria-live="polite">
         <template v-if="currentState">
             <div v-if="phase !== 'complete'" class="event-guest-session__heading">
-                <h2>Round {{ roundNumber }} of {{ currentState.roundCount }}</h2>
+                <h2>{{ eventText('common.roundOf', { round: roundNumber, count: currentState.roundCount }) }}</h2>
                 <EventRoundTimer
                     v-if="phase === 'guessing'" :round-id="currentState.roundId"
                     :timing="timing" :now-ms="nowMs" :connected="timingConnected"
                 />
             </div>
-            <p v-if="phase === 'lobby'" role="status">You’re ready. The host will start the first round.</p>
-            <p v-else-if="phase === 'ready'" role="status">The next round is ready. Wait for the host to start.</p>
-            <p v-if="loading" role="status">{{ phase === 'complete' ? 'Loading final standings…' : 'Loading the round…' }}</p>
-            <p v-if="error" role="alert">{{ phase === 'complete' ? 'Final standings could not be loaded.' : 'We couldn’t confirm the round. Check your connection and retry.' }}</p>
-            <button v-if="error" type="button" @click="refresh">Retry connection</button>
+            <p v-if="phase === 'lobby'" role="status">{{ eventText('guest.waitFirstRound') }}</p>
+            <p v-else-if="phase === 'ready'" role="status">{{ eventText('common.roundReady') }}</p>
+            <p v-if="loading" role="status">{{ phase === 'complete' ? eventText('common.loadingFinal') : eventText('common.loadingRound') }}</p>
+            <p v-if="error" role="alert">{{ phase === 'complete' ? eventText('common.finalLoadError') : eventText('common.roundLoadError') }}</p>
+            <button v-if="error" type="button" @click="refresh">{{ eventText('common.retryConnection') }}</button>
             <EventRoundPlay
                 v-if="phase !== 'complete' && activeRound" :key="playKey" :round="activeRound" :phase="effectivePhase"
                 :maps-loader="mapsLoader" :submission-state="submissionState" :submitted-guess="submittedGuess"
@@ -21,11 +21,12 @@
             />
             <EventRoundResults v-if="authorizedReveal" :reveal="authorizedReveal" :current-uid="currentUid" :cumulative="true" :final="phase === 'complete'" />
         </template>
-        <p v-else role="status">Event status is unavailable.</p>
+        <p v-else role="status">{{ eventText('common.statusUnavailable') }}</p>
     </section>
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 import EventRoundPlay from '@/components/event/EventRoundPlay.vue';
 import EventRoundResults from '@/components/event/EventRoundResults.vue';
 import EventRoundTimer from '@/components/event/EventRoundTimer.vue';
@@ -41,7 +42,7 @@ const clueValid = (value, id) => !!value && value.id === id && typeof value.pano
 export default {
     name: 'EventGuestSession',
     inheritAttrs: false,
-    mixins: [timingView, guessRecovery],
+    mixins: [timingView, guessRecovery, eventLanguage],
     components: { EventRoundPlay, EventRoundResults, EventRoundTimer },
     props: {
         eventId: { type: String, required: true },

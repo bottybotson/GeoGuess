@@ -1,16 +1,17 @@
 <template>
-    <section class="event-panorama" :class="{ 'event-panorama--fill': fill }" aria-label="Street View panorama" aria-live="polite">
+    <section class="event-panorama" :class="{ 'event-panorama--fill': fill }" :aria-label="eventText('panorama.label')" aria-live="polite">
         <div ref="panorama" class="event-panorama__view"></div>
         <div v-if="status !== 'ready'" class="event-panorama__message" role="status">
             <p>{{ message }}</p>
             <button v-if="status === 'error'" type="button" @click="loadPanorama">
-                Retry Street View
+                {{ eventText('panorama.retry') }}
             </button>
         </div>
     </section>
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 const LOAD_TIMEOUT_MS = 10000;
 
 function validRound(round) {
@@ -22,6 +23,7 @@ function validRound(round) {
 
 export default {
     name: 'EventPanorama',
+    mixins: [eventLanguage],
     props: {
         round: { type: Object, required: true },
         mapsLoader: { type: Function, required: true },
@@ -34,9 +36,9 @@ export default {
     computed: {
         message() {
             if (this.status === 'ready') return '';
-            if (this.status === 'error') return 'Street View could not be loaded. Check your connection and try again.';
-            if (!validRound(this.round)) return 'This round’s Street View is unavailable.';
-            return 'Loading Street View…';
+            if (this.status === 'error') return this.eventText('panorama.error');
+            if (!validRound(this.round)) return this.eventText('panorama.unavailable');
+            return this.eventText('panorama.loading');
         },
         roundKey() {
             if (!validRound(this.round)) return '';

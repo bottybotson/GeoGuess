@@ -1,29 +1,30 @@
 <template>
-    <section class="event-game-creation" aria-label="Create a new game with these rounds">
-        <h2>New game with these rounds</h2>
-        <p>Keep this game available and create a fresh lobby from its configured rounds.</p>
+    <section class="event-game-creation" :aria-label="eventText('creation.label')">
+        <h2>{{ eventText('creation.title') }}</h2>
+        <p>{{ eventText('creation.help') }}</p>
         <button v-if="!pending" type="button" :disabled="busy || !hostUid" @click="begin">
-            {{ result ? 'Create another new game with these rounds' : 'Create new game with these rounds' }}
+            {{ result ? eventText('creation.another') : eventText('creation.create') }}
         </button>
         <button v-else-if="pending && !result" type="button" :disabled="busy || !hostUid" @click="checkAgain">
-            {{ busy ? 'Checking creation…' : 'Check creation again' }}
+            {{ busy ? eventText('creation.checking') : eventText('creation.checkAgain') }}
         </button>
-        <p v-if="pending && !busy && !error" role="status">A creation attempt is saved for this host and game. Check its status to reuse the same attempt.</p>
+        <p v-if="pending && !busy && !error" role="status">{{ eventText('creation.pending') }}</p>
         <p v-if="busy" role="status" aria-live="polite">{{ waitingMessage }}</p>
-        <p v-if="error" role="alert" class="event-game-creation__error">{{ error }}</p>
+        <p v-if="error" role="alert" class="event-game-creation__error">{{ eventText(error) }}</p>
         <div v-if="result" class="event-game-creation__result" role="status">
-            <p>{{ result.status === 'created' ? 'New game created.' : 'This creation attempt already has a new game.' }}</p>
-            <a class="event-game-creation__open" :href="result.links.host">Open new host page</a>
-            <ul aria-label="New game links">
-                <li><a :href="result.links.host">Host page</a></li>
-                <li><a :href="result.links.join">Guest join page</a></li>
-                <li><a :href="result.links.presenter">Presenter page</a></li>
+            <p>{{ result.status === 'created' ? eventText('creation.created') : eventText('creation.alreadyCreated') }}</p>
+            <a class="event-game-creation__open" :href="result.links.host">{{ eventText('creation.open') }}</a>
+            <ul :aria-label="eventText('creation.links')">
+                <li><a :href="result.links.host">{{ eventText('creation.hostPage') }}</a></li>
+                <li><a :href="result.links.join">{{ eventText('creation.joinPage') }}</a></li>
+                <li><a :href="result.links.presenter">{{ eventText('creation.presenterPage') }}</a></li>
             </ul>
         </div>
     </section>
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 import {
     absoluteCreationLinks, clearPendingCreation, createGameFromHost, GameCreationError,
     newRequestId, readPendingCreation, writePendingCreation,
@@ -31,6 +32,7 @@ import {
 
 export default {
     name: 'EventGameCreation',
+    mixins: [eventLanguage],
     props: {
         sourceEventId: { type: String, required: true },
         hostUid: { type: String, default: '' },
@@ -38,7 +40,7 @@ export default {
         createRequest: { type: Function, default: createGameFromHost },
     },
     data: () => ({ pending: null, result: null, busy: false, error: '', generation: 0, destroyed: false }),
-    computed: { waitingMessage() { return 'Waiting for the creation service. If the reply is delayed, check creation again to reuse this attempt.'; } },
+    computed: { waitingMessage() { return this.eventText('creation.waiting'); } },
     watch: {
         sourceEventId() { this.resetForIdentityChange(); },
         hostUid() { this.resetForIdentityChange(); },
@@ -70,8 +72,8 @@ export default {
                 attempt = { hostUid: this.hostUid, sourceEventId: this.sourceEventId, requestId: newRequestId() };
                 writePendingCreation(window.sessionStorage, attempt);
             } catch (error) {
-                this.error = error instanceof GameCreationError ? error.message :
-                    'This browser could not save a safe retry key. Enable session storage and try again.';
+                this.error = error instanceof GameCreationError ? `creationError.${error.code}` :
+                    'creation.storageError';
                 return;
             }
             this.pending = attempt;
@@ -99,9 +101,9 @@ export default {
                 this.pending = null;
             } catch (error) {
                 if (!this.current(generation, uid, source, client)) return;
-                if (error instanceof GameCreationError) this.error = error.message;
-                else if (error && error.code === 'host-identity-changed') this.error = 'The host account changed. Sign in again, then check creation again to reuse this attempt.';
-                else this.error = 'We could not confirm creation. Check creation again to reuse this attempt.';
+                if (error instanceof GameCreationError) this.error = `creationError.${error.code}`;
+                else if (error && error.code === 'host-identity-changed') this.error = 'creation.hostChanged';
+                else this.error = 'creation.unconfirmed';
             } finally {
                 if (this.current(generation, uid, source, client)) this.busy = false;
             }

@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils';
 import EventJoinForm from '@/components/event/EventJoinForm.vue';
+import { createEventLanguage } from '@/lang/event-language';
 
 describe('EventJoinForm', () => {
     const input = (wrapper) => wrapper.find('input[name="nickname"]');
@@ -19,6 +20,23 @@ describe('EventJoinForm', () => {
         expect(button(wrapper).text()).toBe('Join');
         expect(wrapper.find('[role="status"]').attributes('aria-live')).toBe('polite');
         expect(wrapper.emitted()).toEqual({});
+    });
+
+    it('switches the real join form and its current connection error without replacing input', async () => {
+        const eventLanguage = createEventLanguage();
+        const wrapper = mount(EventJoinForm, { provide: { eventLanguage }, propsData: { state: 'error' } });
+        await input(wrapper).setValue('Alex');
+        expect(button(wrapper).text()).toBe('Teilnehmen');
+        expect(wrapper.find('[role="status"]').text()).toContain('Prüfe deine Verbindung');
+        const originalInput = input(wrapper).element;
+
+        eventLanguage.locale = 'en';
+        await wrapper.vm.$nextTick();
+        expect(button(wrapper).text()).toBe('Join');
+        expect(wrapper.find('[role="status"]').text()).toContain('Check your connection');
+        expect(input(wrapper).element).toBe(originalInput);
+        expect(input(wrapper).element.value).toBe('Alex');
+        wrapper.destroy();
     });
 
     it('emits one trimmed nickname payload while preserving internal spaces', async () => {

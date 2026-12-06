@@ -132,7 +132,7 @@ describe('EventGuestLobby', () => {
         await finishProbe(wrapper, { status: 'rejoined', participant: { nickname: 'Old Name' } });
         expect(wrapper.text()).toContain('<img src=x onerror=alert(1)> Party');
         expect(wrapper.find('img').exists()).toBe(false);
-        expect(wrapper.text()).toContain('1 guests in the lobby');
+        expect(wrapper.text()).toContain('1 guest in the lobby');
         expect(wrapper.text()).toContain('You’re in the lobby.');
         expect(wrapper.text()).not.toContain('Private Name');
         expect(wrapper.text()).not.toContain('secret');

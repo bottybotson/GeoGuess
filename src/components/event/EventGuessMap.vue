@@ -1,25 +1,34 @@
 <template>
     <section class="event-guess-map-container" :class="{ 'event-guess-map-container--fill': fill }">
+        <ul v-if="hasAnswer && compareGuess" class="event-guess-map-comparison" :aria-label="eventText('map.legend')">
+            <li><span class="event-guess-map-comparison__answer" aria-hidden="true">A</span>{{ eventText('map.actualLocation') }}</li>
+            <li v-if="hasGuess"><span class="event-guess-map-comparison__guess" aria-hidden="true">G</span>{{ eventText('map.yourGuess') }}</li>
+            <li v-else>{{ eventText('map.noSavedGuess') }}</li>
+        </ul>
         <div class="event-guess-map-shell">
-            <div ref="map" class="event-guess-map" role="application" :aria-label="hasAnswer ? 'Round result map: correct location and saved guess' : 'Choose your guess on the world map'"></div>
+            <div ref="map" class="event-guess-map" role="application" :aria-label="mapLabel"></div>
             <div v-if="status === 'loading'" class="map-message" role="status" aria-live="polite">
-                Loading the guess map…
+                {{ eventText('map.loading') }}
             </div>
             <div v-else-if="status === 'error'" class="map-message map-error" role="alert">
-                <p>The guess map could not be loaded.</p>
-                <p>If this keeps happening, reload this page.</p>
-                <button type="button" class="map-retry" @click="retry">Try again</button>
+                <p>{{ eventText('map.loadError') }}</p>
+                <p>{{ eventText('map.reloadHint') }}</p>
+                <button type="button" class="map-retry" @click="retry">{{ eventText('map.retry') }}</button>
             </div>
         </div>
-        <p v-if="hasAnswer" class="event-guess-map-legend" aria-label="Map legend">
-            A — Correct location · {{ hasGuess ? 'G — Your saved guess' : 'No saved guess' }}
+        <p v-if="hasAnswer && !compareGuess" class="event-guess-map-legend" :aria-label="eventText('map.legend')">
+            A — {{ eventText('map.correctLocation') }} · {{ hasGuess ? 'G — ' + eventText('map.savedGuess') : eventText('map.noSavedGuess') }}
         </p>
     </section>
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
+
 const WORLD_CENTER = { lat: 15, lng: 0 };
 const LOAD_TIMEOUT_MS = 15000;
+const CIRCLE_SYMBOL = 'M -1,0 a 1,1 0 1,0 2,0 a 1,1 0 1,0 -2,0';
+const SQUARE_SYMBOL = 'M -1,-1 H 1 V 1 H -1 Z';
 
 function validCoords(value) {
     return !!value && Number.isFinite(value.lat) && Number.isFinite(value.lng) &&
@@ -28,6 +37,7 @@ function validCoords(value) {
 
 export default {
     name: 'EventGuessMap',
+    mixins: [eventLanguage],
     props: {
         mapsLoader: { type: Function, required: true },
         disabled: { type: Boolean, default: false },
@@ -36,12 +46,14 @@ export default {
         active: { type: Boolean, default: true },
         fill: { type: Boolean, default: false },
         gestureHandling: { type: String, default: 'auto' },
+        compareGuess: { type: Boolean, default: false },
     },
     data() {
         return {
             map: null,
             marker: null,
             answerMarker: null,
+            comparisonLine: null,
             clickListener: null,
             generation: 0,
             mapsApi: null,
@@ -54,10 +66,18 @@ export default {
     computed: {
         hasAnswer() { return validCoords(this.answer); },
         hasGuess() { return validCoords(this.selected); },
+        mapLabel() {
+            if (!this.hasAnswer) return this.eventText('map.guessMap');
+            return this.eventText(this.hasGuess ? 'map.answerAndGuess' : 'map.answerOnly');
+        },
+        guessTitle() { return this.eventText('map.yourGuess'); },
+        answerTitle() { return this.eventText(this.compareGuess ? 'map.actualLocation' : 'map.correctLocation'); },
     },
     watch: {
-        selected(value) { this.updateMarker(value); this.fitReveal(); },
+        selected(value) { this.updateMarker(value); this.updateComparison(); this.fitReveal(); },
         answer() { this.updateAnswer(); },
+        guessTitle(value) { if (this.marker) this.marker.setTitle(value); },
+        answerTitle(value) { if (this.answerMarker) this.answerMarker.setTitle(value); },
         mapsLoader() { this.createMap(); },
         active(value) { if (value) this.queueResize(); },
         fill() { this.queueResize(); },
@@ -172,11 +192,13 @@ export default {
                 try { this.answerMarker.setMap(null); } catch (error) { /* Provider map may already be disposed. */ }
             }
             this.answerMarker = null;
+            this.removeComparison();
             this.map = null;
             this.mapsApi = null;
         },
         updateAnswer() {
             if (!this.map) return;
+            this.updateComparison();
             if (!this.hasAnswer) {
                 if (this.answerMarker) this.answerMarker.setMap(null);
                 this.answerMarker = null;
@@ -185,12 +207,45 @@ export default {
             }
             const position = { lat: this.answer.lat, lng: this.answer.lng };
             if (!this.answerMarker) {
-                this.answerMarker = new this.mapsApi.Marker({ map: this.map, position,
-                    title: 'Correct location (A)', label: { text: 'A', color: '#fff', fontWeight: 'bold' } });
+                this.answerMarker = new this.mapsApi.Marker({
+                    map: this.map, position, title: this.answerTitle,
+                    label: { text: 'A', color: '#fff', fontWeight: 'bold' },
+                    ...(this.compareGuess ? {
+                        icon: { path: SQUARE_SYMBOL, scale: 12, fillColor: '#9d281c', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 },
+                    } : {}),
+                });
             } else {
                 this.answerMarker.setPosition(position);
             }
             this.fitReveal();
+        },
+        updateComparison() {
+            if (!this.map || !this.compareGuess || !this.hasAnswer || !this.hasGuess ||
+                typeof this.mapsApi.Polyline !== 'function') {
+                this.removeComparison();
+                return;
+            }
+            const path = [this.selected, this.answer].map(({ lat, lng }) => ({ lat, lng }));
+            if (this.comparisonLine) {
+                this.comparisonLine.setPath(path);
+                return;
+            }
+            this.comparisonLine = new this.mapsApi.Polyline({
+                map: this.map,
+                path,
+                clickable: false,
+                strokeOpacity: 0,
+                icons: [{
+                    icon: { path: CIRCLE_SYMBOL, scale: 3, fillColor: '#17212b', fillOpacity: 1,
+                        strokeColor: '#fff', strokeOpacity: 1, strokeWeight: 1 },
+                    offset: '0',
+                    repeat: '12px',
+                }],
+            });
+        },
+        removeComparison() {
+            if (this.comparisonLine) this.comparisonLine.setMap(null);
+            this.comparisonLine = null;
         },
         fitReveal() {
             if (!this.map || !this.hasAnswer) return;
@@ -199,7 +254,7 @@ export default {
             if (this.hasGuess) bounds.extend({ lat: this.selected.lat, lng: this.selected.lng });
             // Bound the zoom for coincident pins and unanswered rounds, too.
             this.map.setOptions({ maxZoom: 16 });
-            this.map.fitBounds(bounds, { top: 56, right: 56, bottom: 56, left: 56 });
+            this.map.fitBounds(bounds, this.fill ? 32 : 56);
         },
         updateMarker(value, api) {
             if (!this.map) return;
@@ -213,8 +268,8 @@ export default {
                 if (!maps || !maps.Marker) return;
                 this.marker = new maps.Marker({
                     map: this.map, position: { lat: value.lat, lng: value.lng },
-                    title: 'Your guess (G)', label: { text: 'G', color: '#fff', fontWeight: 'bold' },
-                    icon: { path: 'M -1,0 a 1,1 0 1,0 2,0 a 1,1 0 1,0 -2,0',
+                    title: this.guessTitle, label: { text: 'G', color: '#fff', fontWeight: 'bold' },
+                    icon: { path: CIRCLE_SYMBOL,
                         scale: 12, fillColor: '#145b9e', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2 },
                 });
             } else {
@@ -237,6 +292,11 @@ export default {
 .map-message { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; padding: 1rem; text-align: center; background: rgba(238, 242, 245, 0.94); font-size: 1rem; }
 .map-message p { margin: 0; }
 .event-guess-map-legend { margin: 0.5rem 0 0; font: inherit; }
+.event-guess-map-comparison { display: flex; flex: none; flex-wrap: wrap; gap: 0.35rem 1rem; padding: 0; margin: 0 0 0.5rem; list-style: none; font-weight: 700; }
+.event-guess-map-comparison li { display: flex; align-items: center; gap: 0.4rem; }
+.event-guess-map-comparison span { display: inline-grid; place-items: center; min-width: 1.5rem; min-height: 1.5rem; color: #fff; font-size: 0.875rem; }
+.event-guess-map-comparison__answer { background: #9d281c; }
+.event-guess-map-comparison__guess { border-radius: 50%; background: #145b9e; }
 .map-retry { min-height: 3rem; padding: 0.65rem 1.25rem; border: 0; border-radius: 0.25rem; background: #174ea6; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .map-retry:focus { outline: 3px solid #111; outline-offset: 2px; }
 </style>

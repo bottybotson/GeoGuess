@@ -129,7 +129,7 @@ describe('EventSetup', () => {
         await wrapper.findAll('.event-setup__actions button').at(1).trigger('click');
         expect(createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ type: 'application/json' }));
         expect(click).toHaveBeenCalledTimes(1);
-        expect(wrapper.vm.message).toContain('downloaded');
+        expect(wrapper.text()).toContain('Seed JSON downloaded.');
         wrapper.vm.downloadSeed();
         expect(revokeObjectURL).toHaveBeenCalledWith('blob:seed-test');
         wrapper.destroy();

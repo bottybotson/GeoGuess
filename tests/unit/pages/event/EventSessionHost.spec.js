@@ -148,7 +148,7 @@ describe('multi-round host', () => {
         expect(host.session.start).toHaveBeenCalledTimes(1);
         host.listeners[0].onChange(projection('guessing', 'r01', 1)); await flush(wrapper);
         pending.reject(new Error('uncertain')); await flush(wrapper);
-        await button(wrapper, 'Retry start').trigger('click'); await flush(wrapper);
+        await button(wrapper, 'Retry Start round').trigger('click'); await flush(wrapper);
         expect(host.session.start).toHaveBeenLastCalledWith('party', { roundId: 'r01', revision: 0 });
         wrapper.destroy();
     });
@@ -195,7 +195,7 @@ describe('multi-round host', () => {
         expect(wrapper.text()).toContain('These controls are out of date');
         host.listeners[0].onChange(projection('guessing', 'r01', 1)); await flush(wrapper);
         expect(button(wrapper, 'Close guessing').attributes('disabled')).toBe('disabled');
-        await button(wrapper, 'Retry start').trigger('click'); await flush(wrapper);
+        await button(wrapper, 'Retry Start round').trigger('click'); await flush(wrapper);
         expect(host.session.start).toHaveBeenLastCalledWith('party', { roundId: 'r01', revision: 0 });
         expect(host.session.close).not.toHaveBeenCalled();
         wrapper.destroy();
@@ -274,7 +274,7 @@ describe('multi-round host', () => {
         host.listeners[1].onChange(projection()); await flush(wrapper);
         expect(wrapper.find('[aria-label="Host controls"]').exists()).toBe(false);
         command.resolve({ status: 'started' }); await flush(wrapper);
-        expect(wrapper.vm.message).not.toBe('The event update was acknowledged.');
+        expect(wrapper.text()).not.toContain('The event update was acknowledged.');
         newSetup.reject(new Error('permission-denied')); await flush(wrapper);
         expect(wrapper.find('[aria-label="Host controls"]').exists()).toBe(false);
         expect(wrapper.text()).toContain('Host access or active-round setup is unavailable');

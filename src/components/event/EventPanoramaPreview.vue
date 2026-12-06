@@ -1,7 +1,7 @@
 <template>
-    <section class="event-panorama-preview" aria-label="Panorama configuration preview">
+    <section class="event-panorama-preview" :aria-label="eventText('setup.previewLabel')">
         <p v-if="!isValid" class="event-panorama-preview__message" role="alert">
-            Enter a panorama ID, a heading from 0 to less than 360, and a pitch from -90 to 90.
+            {{ eventText('setup.previewHint') }}
         </p>
         <template v-else>
             <EventPanorama
@@ -15,16 +15,17 @@
                 :disabled="previewStatus !== 'ready'"
                 @click="selectPreview"
             >
-                Use this panorama
+                {{ eventText('setup.selectPanorama') }}
             </button>
             <p v-if="choiceMessage" class="event-panorama-preview__message" role="status">
-                {{ choiceMessage }}
+                {{ eventText(choiceMessage) }}
             </p>
         </template>
     </section>
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 import EventPanorama from './EventPanorama.vue';
 
 function validConfiguration(panoramaId, heading, pitch) {
@@ -35,6 +36,7 @@ function validConfiguration(panoramaId, heading, pitch) {
 
 export default {
     name: 'EventPanoramaPreview',
+    mixins: [eventLanguage],
     components: { EventPanorama },
     props: {
         panoramaId: { type: String, default: '' },
@@ -110,7 +112,7 @@ export default {
                 heading: this.heading,
                 pitch: this.pitch,
             });
-            this.choiceMessage = 'Panorama choice selected.';
+            this.choiceMessage = 'setup.selectedPanorama';
         },
     },
 };

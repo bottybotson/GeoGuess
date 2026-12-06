@@ -1,31 +1,31 @@
 <template>
     <main class="event-host">
-        <h1>Host the birthday game</h1>
+        <h1>{{ eventText('host.heading') }}</h1>
         <form v-if="!authenticated" class="event-host__sign-in" @submit.prevent="signIn">
-            <label for="event-host-email">Host email</label>
+            <label for="event-host-email">{{ eventText('host.email') }}</label>
             <input id="event-host-email" v-model="email" type="email" autocomplete="username" required>
-            <label for="event-host-password">Password</label>
+            <label for="event-host-password">{{ eventText('host.password') }}</label>
             <input id="event-host-password" v-model="password" type="password" autocomplete="current-password" required>
-            <button type="submit" :disabled="busy || authError || !email.trim() || !password">Sign in</button>
+            <button type="submit" :disabled="busy || authError || !email.trim() || !password">{{ eventText('host.signIn') }}</button>
         </form>
-        <p v-if="message" role="status" aria-live="polite">{{ message }}</p>
-        <p v-if="error" class="event-host__error" role="alert">{{ error }}</p>
-        <button v-if="authenticated" type="button" :disabled="busy" @click="signOut">Sign out</button>
-        <button v-if="authError || (authenticated && (error || timingError))" type="button" :disabled="busy" @click="observeAuth">Reconnect</button>
-        <section v-if="authenticated && state && state.phase !== 'complete'" aria-label="Event status">
-            <h2>{{ title }}</h2>
-            <p>Round {{ roundNumber }} of {{ roundCount }} · {{ phaseMessage }}</p>
-            <p>{{ participants.length }} guests joined</p>
-            <ul aria-label="Guests"><li v-for="guest in participants" :key="guest.id">{{ guest.nickname }}</li></ul>
+        <p v-if="message" role="status" aria-live="polite">{{ eventText(message) }}</p>
+        <p v-if="error" class="event-host__error" role="alert">{{ eventText(error) }}</p>
+        <button v-if="authenticated" type="button" :disabled="busy" @click="signOut">{{ eventText('host.signOut') }}</button>
+        <button v-if="authError || (authenticated && (error || timingError))" type="button" :disabled="busy" @click="observeAuth">{{ eventText('common.reconnect') }}</button>
+        <section v-if="authenticated && state && state.phase !== 'complete'" :aria-label="eventText('common.status')">
+            <h2>{{ title || eventText('common.eventTitle') }}</h2>
+            <p>{{ eventText('common.roundOf', { round: roundNumber, count: roundCount }) }} · {{ phaseMessage }}</p>
+            <p>{{ eventCount('host.guestsJoined', participants.length) }}</p>
+            <ul :aria-label="eventText('common.guests')"><li v-for="guest in participants" :key="guest.id">{{ guest.nickname }}</li></ul>
         </section>
-        <section v-if="authorized && state" class="event-host__session" :aria-label="state.phase === 'complete' ? 'Completed event' : 'Host controls'">
+        <section v-if="authorized && state" class="event-host__session" :aria-label="eventText(state.phase === 'complete' ? 'host.completed' : 'host.controls')">
             <template v-if="state.phase === 'complete'">
-                <p>{{ title }} · Event complete</p>
+                <p>{{ title || eventText('common.eventTitle') }} · {{ eventText('host.eventCompleteLabel') }}</p>
                 <EventRoundResults v-if="reveal" :reveal="reveal" final />
-                <p v-else-if="!error" role="status">Loading final standings…</p>
+                <p v-else-if="!error" role="status">{{ eventText('common.loadingFinal') }}</p>
             </template>
             <template v-else>
-                <section v-if="state.phase === 'guessing'" aria-label="Round timing">
+                <section v-if="state.phase === 'guessing'" :aria-label="eventText('host.roundTiming')">
                     <EventRoundTimer :round-id="state.roundId" :timing="timing" :now-ms="nowMs" :connected="timingConnected" />
                     <EventTimingControls
                         :key="state.roundId" :round-id="state.roundId" :timing="timing" :now-ms="nowMs"
@@ -33,10 +33,10 @@
                         :retry-available="!!pendingTiming" @request-duration="requestDuration" @retry="retryTiming"
                     />
                 </section>
-                <p v-if="!timingConnected">Waiting for connection before changing the event.</p>
+                <p v-if="!timingConnected">{{ eventText('host.commandPending') }}</p>
                 <button v-if="command" type="button" :disabled="!canCommand" @click="runCommand(command)">{{ commandLabel }}</button>
-                <button v-if="pendingCommand" type="button" :disabled="busy || !timingConnected" @click="retryCommand">Retry {{ pendingCommand.command }}</button>
-                <p v-if="state.phase === 'ready'">Prepare this round together. Start round publishes the next clue.</p>
+                <button v-if="pendingCommand" type="button" :disabled="busy || !timingConnected" @click="retryCommand">{{ retryCommandLabel }}</button>
+                <p v-if="state.phase === 'ready'">{{ eventText('host.prepareRound') }}</p>
                 <EventRoundResults v-if="reveal" :reveal="reveal" cumulative />
             </template>
             <EventGameCreation :source-event-id="eventId" :host-uid="authUid || ''" :host-client="hostClient" />
@@ -45,6 +45,7 @@
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 import EventRoundResults from '@/components/event/EventRoundResults.vue';
 import EventRoundTimer from '@/components/event/EventRoundTimer.vue';
 import EventTimingControls from '@/components/event/EventTimingControls.vue';
@@ -84,16 +85,23 @@ function setupValid(value, roundId) {
         Number.isFinite(value.difficulty) && value.difficulty > 0;
 }
 const statuses = { start: 'started', close: 'closed', reveal: 'revealed', next: 'advanced', complete: 'completed' };
+const commandKeys = {
+    start: 'host.startRound',
+    close: 'host.closeGuessing',
+    reveal: 'host.revealResults',
+    next: 'host.nextRound',
+    complete: 'host.finishEvent',
+};
 
 export default {
     name: 'EventSessionHost',
     inheritAttrs: false,
-    mixins: [timingView],
+    mixins: [timingView, eventLanguage],
     components: { EventRoundResults, EventRoundTimer, EventTimingControls, EventGameCreation },
     props: { eventId: { type: String, required: true }, hostClient: { type: Object, required: true } },
     data: () => ({
         email: '', password: '', authenticated: false, authorized: false, privateSetup: null,
-        state: null, title: 'Birthday GeoGuess', roundCount: 0, participants: [], reveal: null,
+        state: null, title: '', roundCount: 0, participants: [], reveal: null,
         error: '', message: '', timingError: '', busy: false, pendingCommand: null, pendingTiming: null,
         epoch: 0, scope: 0, disposer: null, destroyed: false, setupRoundId: null, revealRequest: 0,
         authUid: undefined, authError: false, authDisposer: null, authEpoch: 0,
@@ -101,15 +109,20 @@ export default {
     computed: {
         roundNumber() { return this.state ? Number(this.state.roundId.slice(1)) : 0; },
         phaseMessage() {
-            return this.state ? ({ lobby: 'Lobby open', ready: 'Ready to start', guessing: 'Guests are guessing',
-                closed: 'Guessing closed', reveal: 'Results revealed', complete: 'Event complete' })[this.state.phase] : '';
+            return this.state ? this.eventText(({ lobby: 'host.phaseLobby', ready: 'host.phaseReady', guessing: 'host.phaseGuessing',
+                closed: 'host.phaseClosed', reveal: 'host.phaseReveal', complete: 'host.eventCompleteLabel' })[this.state.phase]) : '';
         },
         command() {
             if (!this.state) return null;
             return ({ lobby: 'start', ready: 'start', guessing: 'close', closed: 'reveal',
                 reveal: this.roundNumber < this.roundCount ? 'next' : 'complete' })[this.state.phase] || null;
         },
-        commandLabel() { return ({ start: 'Start round', close: 'Close guessing', reveal: 'Reveal results', next: 'Next round', complete: 'Finish event' })[this.command]; },
+        commandLabel() { return this.command ? this.eventText(commandKeys[this.command]) : ''; },
+        retryCommandLabel() {
+            return this.pendingCommand ? this.eventText('host.retryCommand', {
+                command: this.eventText(commandKeys[this.pendingCommand.command]),
+            }) : '';
+        },
         canCommand() {
             return this.authorized && this.timingConnected && !this.busy && !this.pendingCommand && !this.pendingTiming &&
                 (this.command !== 'start' || this.participants.length > 0);
@@ -131,7 +144,7 @@ export default {
             this.authUid = undefined;
             this.authError = false;
             this.error = '';
-            this.message = 'Checking for a saved host session…';
+            this.message = 'host.checkSession';
             this.busy = true;
             const authEpoch = this.authEpoch, client = this.hostClient, eventId = this.eventId;
             let cancelled = false, returned, disposed = false;
@@ -146,7 +159,7 @@ export default {
                 this.authUid = undefined;
                 this.authError = true;
                 this.message = '';
-                this.error = 'Host account status is unavailable. Reconnect to check host access.';
+                this.error = 'host.accountStatusError';
             };
             this.authDisposer = cancel;
             try {
@@ -160,7 +173,7 @@ export default {
                     // pending responses before the next authorization read.
                     this.invalidate();
                     this.error = '';
-                    if (uid === null) this.message = 'Sign in with the host account to manage this event.';
+                    if (uid === null) this.message = 'host.signInPrompt';
                     else this.restore();
                 }, fail);
                 if (cancelled) release();
@@ -195,16 +208,16 @@ export default {
             const epoch = this.epoch, client = this.hostClient, eventId = this.eventId;
             this.busy = true;
             this.error = '';
-            this.message = 'Checking for a saved host session…';
+            this.message = 'host.checkSession';
             try {
                 const user = await client.restore();
                 if (!this.current(epoch, client, eventId)) return;
                 if (this.authUid === undefined || (user ? user.uid : null) !== this.authUid) return;
                 this.authenticated = !!user;
-                this.message = user ? 'Loading active round and host access…' : 'Sign in with the host account to manage this event.';
+                this.message = user ? 'host.loadingAccess' : 'host.signInPrompt';
                 if (user) this.subscribe(epoch, client, eventId);
             } catch (error) {
-                if (this.current(epoch, client, eventId)) this.error = 'We couldn’t restore host access. Sign in to continue.';
+                if (this.current(epoch, client, eventId)) this.error = 'host.restoreAccessError';
             } finally {
                 if (this.current(epoch, client, eventId)) this.busy = false;
             }
@@ -220,10 +233,10 @@ export default {
             try {
                 const user = await client.signIn(email, password);
                 if (!this.current(epoch, client, eventId)) return;
-                this.message = 'Checking signed-in host access…';
+                this.message = 'host.checkAccess';
                 if (this.authUid && user && user.uid === this.authUid) await this.restore();
             } catch (error) {
-                if (this.current(epoch, client, eventId)) this.error = 'We couldn’t sign in or load host access. Check the details and try again.';
+                if (this.current(epoch, client, eventId)) this.error = 'host.signInError';
             } finally {
                 if (this.current(epoch, client, eventId)) this.busy = false;
             }
@@ -237,9 +250,9 @@ export default {
             this.error = '';
             try {
                 await client.signOut();
-                if (this.current(epoch, client, eventId)) this.message = 'You are signed out.';
+                if (this.current(epoch, client, eventId)) this.message = 'host.signedOut';
             } catch (error) {
-                if (this.current(epoch, client, eventId)) this.error = 'We couldn’t confirm sign-out. Host controls remain locked.';
+                if (this.current(epoch, client, eventId)) this.error = 'host.signOutError';
             } finally {
                 if (this.current(epoch, client, eventId)) this.busy = false;
             }
@@ -263,7 +276,7 @@ export default {
                 this.participants = [];
                 this.reveal = null;
                 this.stopTimingView();
-                this.error = 'The event connection was lost. Reconnect to try again.';
+                this.error = 'host.connectionLost';
             };
             this.disposer = cancel;
             try {
@@ -307,12 +320,12 @@ export default {
                 if (!setupValid(setup, roundId)) throw new Error('unavailable');
                 this.privateSetup = setup;
                 this.authorized = true;
-                this.message = 'Host controls are ready.';
+                this.message = 'host.ready';
             } catch (error) {
                 if (this.current(epoch, client, eventId) && scope === this.scope) {
                     this.authorized = false;
                     this.privateSetup = null;
-                    this.error = 'Host access or active-round setup is unavailable. Reconnect to try again.';
+                    this.error = 'host.activeRoundError';
                 }
             }
         },
@@ -328,7 +341,7 @@ export default {
                 if (!value || value.roundId !== roundId) throw new Error('unavailable');
                 this.reveal = value;
             } catch (error) {
-                if (this.current(epoch, client, eventId) && request === this.revealRequest) this.error = 'Revealed standings are unavailable. Reconnect to try again.';
+                if (this.current(epoch, client, eventId) && request === this.revealRequest) this.error = 'host.revealedStandingsError';
             }
         },
         async runCommand(command) {
@@ -349,11 +362,11 @@ export default {
                 if (!this.current(epoch, client, eventId) || this.pendingCommand !== pending) return;
                 if (!result || ![statuses[pending.command], `already-${statuses[pending.command]}`].includes(result.status)) throw new Error('uncertain');
                 this.pendingCommand = null;
-                this.message = 'The event update was acknowledged.';
+                this.message = 'host.updateAcknowledged';
             } catch (error) {
                 if (this.current(epoch, client, eventId) && this.pendingCommand === pending) {
-                    this.error = error.code === 'stale-state' ? 'These controls are out of date. Check the current round and reconnect before continuing.' :
-                        'We couldn’t confirm that update. Retry keeps the original round and revision.';
+                    this.error = error.code === 'stale-state' ? 'host.staleControls' :
+                        'host.retryOriginal';
                 }
             } finally {
                 if (this.current(epoch, client, eventId)) this.busy = false;
@@ -374,7 +387,7 @@ export default {
                 this.pendingTiming = pending;
                 await this.writeTiming(pending, epoch, client, eventId);
             } catch (error) {
-                if (this.current(epoch, client, eventId) && scope === this.scope) this.timingError = 'Timing update was not confirmed. Reconnect or retry the same update.';
+                if (this.current(epoch, client, eventId) && scope === this.scope) this.timingError = 'host.timingReconnect';
             } finally {
                 if (this.current(epoch, client, eventId)) this.busy = false;
             }
@@ -385,7 +398,7 @@ export default {
             this.busy = true;
             this.timingError = '';
             try { await this.writeTiming(this.pendingTiming, epoch, client, eventId); }
-            catch (error) { if (this.current(epoch, client, eventId)) this.timingError = 'Timing update was not confirmed. Retry keeps the same deadline and round.'; }
+            catch (error) { if (this.current(epoch, client, eventId)) this.timingError = 'host.timingRetryOriginal'; }
             finally { if (this.current(epoch, client, eventId)) this.busy = false; }
         },
         async writeTiming(pending, epoch, client, eventId) {
@@ -394,9 +407,9 @@ export default {
             if (!result || !['set', 'already-set'].includes(result.status)) throw new Error('uncertain');
             this.pendingTiming = null;
             this.timingError = '';
-            this.message = 'The timing update was acknowledged.';
+            this.message = 'host.timingAcknowledged';
         },
-        onTimingViewError() { this.timingError = 'Timing connection lost. Reconnect to continue.'; },
+        onTimingViewError() { this.timingError = 'host.timingLost'; },
     },
 };
 </script>

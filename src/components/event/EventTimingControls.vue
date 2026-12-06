@@ -1,32 +1,34 @@
 <template>
-    <section class="event-timing-controls" aria-label="Round timing controls">
+    <section class="event-timing-controls" :aria-label="eventText('timer.controls')">
         <button
             v-if="timing === null"
             type="button"
             :disabled="!canRequest"
             @click="requestDuration(120000)"
-        >Start 2 minute timer</button>
+        >{{ eventText('timer.start') }}</button>
         <button
             v-else
             type="button"
             :disabled="!canRequest"
             @click="requestDuration(60000)"
-        >Add 1 minute</button>
+        >{{ eventText('timer.add') }}</button>
         <button
             v-if="retryAvailable"
             type="button"
             :disabled="!connected || busy || retryLatched"
             @click="retry"
-        >Retry timing update</button>
+        >{{ eventText('timer.retry') }}</button>
         <p v-if="statusMessage" class="event-timing-controls__status" role="status">{{ statusMessage }}</p>
     </section>
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 import { validTiming } from '@/event/timing';
 
 export default {
     name: 'EventTimingControls',
+    mixins: [eventLanguage],
     props: {
         timing: { type: Object, default: null },
         roundId: { type: String, default: 'r1' },
@@ -49,10 +51,10 @@ export default {
                 !this.retryAvailable && (this.timing === null || validTiming(this.timing, this.roundId));
         },
         statusMessage() {
-            if (this.error) return 'Timing update was not confirmed. You can retry the same update.';
-            if (!this.connected || !this.clockKnown) return 'Waiting for connection';
-            if (this.busy || this.requestLatched) return 'Saving timing update…';
-            if (this.expired) return 'Time is up. Add time when you are ready.';
+            if (this.error) return this.eventText('timer.unconfirmed');
+            if (!this.connected || !this.clockKnown) return this.eventText('common.waitConnection');
+            if (this.busy || this.requestLatched) return this.eventText('timer.saving');
+            if (this.expired) return this.eventText('timer.addAfterExpiry');
             return '';
         },
     },

@@ -1,8 +1,8 @@
 <template>
     <section class="event-guest-round">
-        <p v-if="loading" role="status">Loading the round…</p>
-        <p v-if="error" role="alert">We couldn’t confirm the round. Check your connection and retry.</p>
-        <button v-if="error" type="button" @click="refresh">Retry connection</button>
+        <p v-if="loading" role="status">{{ eventText('common.loadingRound') }}</p>
+        <p v-if="error" role="alert">{{ eventText('common.roundLoadError') }}</p>
+        <button v-if="error" type="button" @click="refresh">{{ eventText('common.retryConnection') }}</button>
         <EventRoundTimer v-if="phase === 'guessing'" :timing="timing" :now-ms="nowMs" :connected="timingConnected" />
         <EventRoundPlay
             v-if="activeRound"
@@ -17,6 +17,7 @@
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 import EventRoundPlay from '@/components/event/EventRoundPlay.vue';
 import EventRoundResults from '@/components/event/EventRoundResults.vue';
 import EventRoundTimer from '@/components/event/EventRoundTimer.vue';
@@ -27,7 +28,7 @@ import timingView from '@/event/timing-view';
 export default {
     name: 'EventGuestRound',
     inheritAttrs: false,
-    mixins: [timingView, guessRecovery],
+    mixins: [timingView, guessRecovery, eventLanguage],
     components: { EventRoundPlay, EventRoundResults, EventRoundTimer },
     props: {
         eventId: { type: String, required: true },

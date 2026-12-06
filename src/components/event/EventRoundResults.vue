@@ -1,37 +1,37 @@
 <template>
     <main class="event-round-results" aria-live="polite">
-        <h1>{{ final ? 'Final standings' : cumulative ? 'Overall standings' : 'Round results' }}</h1>
-        <section v-if="!final && currentResult" class="event-round-results__summary" aria-label="Your result">
-            <h2>Your result</h2>
-            <p v-if="!currentResult.answered">No answer · 0 points</p>
+        <h1>{{ final ? eventText('results.final') : cumulative ? eventText('results.overall') : eventText('results.round') }}</h1>
+        <section v-if="!final && currentResult" class="event-round-results__summary" :aria-label="eventText('results.yourResult')">
+            <h2>{{ eventText('results.yourResult') }}</h2>
+            <p v-if="!currentResult.answered">{{ eventText('results.noAnswer') }}</p>
             <p v-else>
-                {{ currentResult.points }} points this round
-                <template v-if="currentResult.distance !== null"> · {{ currentResult.distance }} km away</template>
+                {{ eventText('results.roundPoints', { points: currentResult.points }) }}
+                <template v-if="currentResult.distance !== null"> · {{ eventText('results.distance', { distance: currentResult.distance }) }}</template>
             </p>
             <p v-if="currentRank !== null">
-                {{ cumulative ? 'Overall rank' : 'Round rank' }} {{ currentRank }}
-                <template v-if="cumulative"> · {{ currentResult.totalPoints }} total points</template>
+                {{ eventText(cumulative ? 'results.overallRank' : 'results.roundRank', { rank: currentRank }) }}
+                <template v-if="cumulative"> · {{ eventText('results.total', { points: currentResult.totalPoints }) }}</template>
             </p>
         </section>
-        <section v-if="!final && validReveal" class="event-round-results__answer" aria-label="Correct location">
-            <h2>Correct location</h2>
+        <section v-if="!final && validReveal" class="event-round-results__answer" :aria-label="eventText('common.correctLocation')">
+            <h2>{{ eventText('common.correctLocation') }}</h2>
             <details>
-                <summary>Location coordinates</summary>
-                <p>Latitude: {{ reveal.answer.lat }} · Longitude: {{ reveal.answer.lng }}</p>
+                <summary>{{ eventText('results.coordinates') }}</summary>
+                <p>{{ eventText('results.coordinateValues', { lat: reveal.answer.lat, lng: reveal.answer.lng }) }}</p>
             </details>
         </section>
-        <p v-if="!validReveal" class="event-round-results__status" role="status">{{ final ? 'Final standings are unavailable.' : 'Round results are unavailable.' }}</p>
-        <section v-if="validReveal" class="event-round-results__list" aria-label="Player results">
-            <h2 v-if="!final">Players</h2>
-            <p v-if="sortedResults.length === 0">No submitted results.</p>
+        <p v-if="!validReveal" class="event-round-results__status" role="status">{{ final ? eventText('results.finalUnavailable') : eventText('results.roundUnavailable') }}</p>
+        <section v-if="validReveal" class="event-round-results__list" :aria-label="eventText('results.playerResults')">
+            <h2 v-if="!final">{{ eventText('results.players') }}</h2>
+            <p v-if="sortedResults.length === 0">{{ eventText('results.noSubmissions') }}</p>
             <ol v-else>
                 <li v-for="result in sortedResults" :key="result.uid" :class="{ 'is-current': result.uid === currentUid }">
                     <span class="event-round-results__nickname">{{ result.nickname }}</span>
-                    <span v-if="final || cumulative" class="event-round-results__total">{{ result.totalPoints === null ? 'Total unavailable' : `${result.totalPoints} total points` }}</span>
+                    <span v-if="final || cumulative" class="event-round-results__total">{{ result.totalPoints === null ? eventText('results.totalUnavailable') : eventText('results.total', { points: result.totalPoints }) }}</span>
                     <template v-if="!final">
-                        <span v-if="!result.answered" class="event-round-results__no-answer">No answer · 0 points</span>
-                        <span v-else class="event-round-results__points">{{ result.points }} {{ cumulative ? 'points this round' : 'points' }}</span>
-                        <span v-if="result.answered && result.distance !== null" class="event-round-results__distance">{{ result.distance }} km away</span>
+                        <span v-if="!result.answered" class="event-round-results__no-answer">{{ eventText('results.noAnswer') }}</span>
+                        <span v-else class="event-round-results__points">{{ eventText(cumulative ? 'results.roundPoints' : 'results.points', { points: result.points }) }}</span>
+                        <span v-if="result.answered && result.distance !== null" class="event-round-results__distance">{{ eventText('results.distance', { distance: result.distance }) }}</span>
                     </template>
                 </li>
             </ol>
@@ -40,6 +40,7 @@
 </template>
 
 <script>
+import eventLanguage from '@/lang/event-language';
 function validCoords(value) {
     return !!value && Number.isFinite(value.lat) && Number.isFinite(value.lng) &&
         value.lat >= -90 && value.lat <= 90 && value.lng >= -180 && value.lng <= 180;
@@ -49,6 +50,7 @@ const resultScore = (item, cumulative) => cumulative ? (item.totalPoints ?? -1) 
 
 export default {
     name: 'EventRoundResults',
+    mixins: [eventLanguage],
     props: {
         reveal: { type: Object, required: true },
         currentUid: { type: String, default: '' },
@@ -78,7 +80,7 @@ export default {
                 const answered = item.answered === true;
                 return {
                     uid,
-                    nickname: typeof item.nickname === 'string' ? item.nickname : 'Guest',
+                    nickname: typeof item.nickname === 'string' ? item.nickname : this.eventText('common.guest'),
                     answered,
                     points: answered && Number.isFinite(item.points) && item.points >= 0 ? item.points : 0,
                     totalPoints: Number.isInteger(item.totalPoints) && item.totalPoints >= 0 && item.totalPoints <= 100000

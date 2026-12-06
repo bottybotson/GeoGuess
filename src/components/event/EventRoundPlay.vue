@@ -1,17 +1,17 @@
 <template>
     <main class="event-round-play" :class="{ 'event-round-play--mobile': mobile, 'event-round-play--reveal': phase === 'reveal', 'event-round-play--exploring': activeView === 'explore' }" :style="viewportStyle">
         <p v-if="!validRound || !knownPhase" class="event-round-play__status" role="alert">
-            This round is unavailable.
+            {{ eventText('play.unavailable') }}
         </p>
         <template v-else>
-            <nav v-if="phase !== 'reveal'" class="event-round-play__views" aria-label="Choose play view">
-                <button type="button" :aria-pressed="activeView === 'explore'" @click="activeView = 'explore'">Explore</button>
-                <button type="button" :aria-pressed="activeView === 'guess'" @click="activeView = 'guess'">Guess</button>
+            <nav v-if="phase !== 'reveal'" class="event-round-play__views" :aria-label="eventText('play.chooseView')">
+                <button type="button" :aria-pressed="activeView === 'explore'" @click="activeView = 'explore'">{{ eventText('play.explore') }}</button>
+                <button type="button" :aria-pressed="activeView === 'guess'" @click="activeView = 'guess'">{{ eventText('play.guess') }}</button>
             </nav>
-            <p v-if="phaseOpen" class="event-round-play__instruction">{{ mobile ? (activeView === 'explore' ? 'Look around, then choose Guess.' : 'Tap the map to place your guess.') : 'Explore Street View, then tap the world map to place your guess.' }}</p>
+            <p v-if="phaseOpen" class="event-round-play__instruction">{{ instruction }}</p>
             <div key="explore" v-if="phase !== 'reveal'" v-show="showExplore" class="event-round-play__panel event-round-play__explore">
                 <EventPanorama v-if="hasPanorama" :round="round" :maps-loader="mapsLoader" :active="showExplore" :fill="mobile" />
-                <p v-else class="event-round-play__status">Street View is unavailable for this round.</p>
+                <p v-else class="event-round-play__status">{{ eventText('play.streetViewUnavailable') }}</p>
             </div>
             <div key="guess" v-show="showGuess" class="event-round-play__panel event-round-play__guess">
                 <EventGuessMap
@@ -23,13 +23,14 @@
                     :active="showGuess"
                     :fill="mobile"
                     :gesture-handling="mobile ? 'greedy' : 'auto'"
+                    compare-guess
                     @select="selectGuess"
                 />
             </div>
-            <section v-if="phase !== 'reveal'" class="event-round-play__controls" aria-label="Submit your guess">
+            <section v-if="phase !== 'reveal'" class="event-round-play__controls" :aria-label="eventText('play.submitLabel')">
                 <p v-if="statusMessage" class="event-round-play__status" role="status">{{ statusMessage }}</p>
                 <button v-show="!mobile || activeView === 'guess'" class="event-round-play__submit" type="button" :disabled="!canSubmit" @click="submitGuess">
-                    {{ submissionState === 'submitting' ? 'Saving…' : 'Submit my guess' }}
+                    {{ eventText(submissionState === 'submitting' ? 'play.saving' : 'play.submit') }}
                 </button>
             </section>
         </template>
@@ -40,6 +41,7 @@
 import EventPanorama from './EventPanorama.vue';
 import EventGuessMap from './EventGuessMap.vue';
 import { ownGuessDraft, validGuess } from '@/event/guess-draft';
+import eventLanguage from '@/lang/event-language';
 
 const EDITABLE_STATES = ['idle', 'error'];
 function hasPanorama(round) {
@@ -51,6 +53,7 @@ function hasPanorama(round) {
 
 export default {
     name: 'EventRoundPlay',
+    mixins: [eventLanguage],
     components: { EventPanorama, EventGuessMap },
     props: {
         round: { type: Object, required: true },
@@ -86,16 +89,20 @@ export default {
         },
         revealedAnswer() { return this.phase === 'reveal' && validGuess(this.answer) ? this.answer : null; },
         hasPanorama() { return hasPanorama(this.round); },
+        instruction() {
+            if (!this.mobile) return this.eventText('play.desktopHint');
+            return this.eventText(this.activeView === 'explore' ? 'play.exploreHint' : 'play.placeGuess');
+        },
         statusMessage() {
-            if (this.submissionState === 'accepted' && validGuess(this.submittedGuess)) return 'Your guess is saved.';
-            if (this.submissionState === 'submitting') return this.connectionLost ? 'Waiting for a connection to confirm your guess…' : 'Saving your guess…';
-            if (this.connectionLost) return validGuess(this.visibleGuess) ? 'Connection interrupted. Your selected pin is kept.' : 'Connection interrupted. Waiting to reconnect…';
-            if (this.submissionState === 'checking') return 'Checking whether your guess was saved…';
-            if (this.submissionState === 'error') return 'Your guess was not confirmed. Check your connection, then retry.';
-            if (this.submitLatched) return 'Submitting your guess…';
-            if (!this.phaseOpen) return 'This round is closed for guesses.';
-            if (this.mobile && this.activeView === 'explore') return validGuess(this.visibleGuess) ? 'Your selected pin is kept on Guess.' : 'No guess saved yet.';
-            return validGuess(this.visibleGuess) ? 'Guess selected. Review the pin, then submit.' : 'Tap the map to place your guess.';
+            if (this.submissionState === 'accepted' && validGuess(this.submittedGuess)) return this.eventText('play.saved');
+            if (this.submissionState === 'submitting') return this.eventText(this.connectionLost ? 'play.waitingToConfirm' : 'play.savingGuess');
+            if (this.connectionLost) return this.eventText(validGuess(this.visibleGuess) ? 'play.pinKeptOffline' : 'play.waitingToReconnect');
+            if (this.submissionState === 'checking') return this.eventText('play.checking');
+            if (this.submissionState === 'error') return this.eventText('play.unconfirmed');
+            if (this.submitLatched) return this.eventText('play.submitting');
+            if (!this.phaseOpen) return this.eventText('play.closed');
+            if (this.mobile && this.activeView === 'explore') return this.eventText(validGuess(this.visibleGuess) ? 'play.pinKeptOnGuess' : 'play.noSavedGuess');
+            return this.eventText(validGuess(this.visibleGuess) ? 'play.reviewPin' : 'play.placeGuess');
         },
     },
     watch: {
