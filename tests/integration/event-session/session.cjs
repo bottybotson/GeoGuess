@@ -156,6 +156,50 @@ test('one-round lower boundary completes and empty lobby cannot start', async ()
     assert.deepEqual(await h.service.getState('fixture'), { phase: 'complete', roundId: 'r01', revision: 4, lastRevealedRoundId: 'r01' });
 });
 
+test('reveal imagery stays private until its own authorized round reveal', async () => {
+    const first = [{ url: 'https://images.example.com/first.png', alt: 'First image', caption: 'First caption' }];
+    const second = [{ url: 'https://images.example.com/second.png', alt: 'Second image' }];
+    const base = 'events/fixture';
+    await trusted(async db => {
+        await set(ref(db, `${base}/private/rounds/r01/revealImages`), first);
+        await set(ref(db, `${base}/private/rounds/r02/revealImages`), second);
+    });
+    const h = await host();
+    const player = await guest('Spectator');
+    const presenter = rawClient();
+    const checkUnrevealed = async id => {
+        for (const observer of [player, presenter]) {
+            await denied(observer.database.ref(`${base}/private/rounds/${id}/revealImages`).once('value'));
+            assert.equal(await observer.service.getReveal('fixture', id), null);
+        }
+    };
+    await checkUnrevealed('r01');
+    await h.service.start('fixture', expected(1, 0));
+    assert.deepEqual(await presenter.service.getClue('fixture', 'r01'), clue(1));
+    await checkUnrevealed('r01');
+    await h.service.close('fixture', expected(1, 1));
+    const reveal = { roundId: 'r01', answer: { lat: 0, lng: 0 },
+        results: { [player.uid]: { nickname: 'Spectator', answered: false, points: 0, totalPoints: 0 } } };
+    const publish = images => h.database.ref().update({
+        [`${base}/public/state`]: { phase: 'reveal', roundId: 'r01', revision: 3, lastRevealedRoundId: 'r01' },
+        [`${base}/public/rounds/r01/reveal`]: { ...reveal, ...(images ? { revealImages: images } : {}) },
+    });
+    await denied(publish(undefined));
+    await denied(publish([{ ...first[0], caption: 'Altered caption' }]));
+    await denied(publish(second));
+    await denied(publish([...first, ...second]));
+    await checkUnrevealed('r01');
+    await h.service.reveal('fixture', expected(1, 2));
+    assert.deepEqual((await presenter.service.getReveal('fixture', 'r01')).revealImages, first);
+    await checkUnrevealed('r02');
+    await h.service.next('fixture', expected(1, 3));
+    await h.service.start('fixture', expected(2, 0));
+    await checkUnrevealed('r02');
+    await h.service.close('fixture', expected(2, 1));
+    await h.service.reveal('fixture', expected(2, 2));
+    assert.deepEqual((await presenter.service.getReveal('fixture', 'r02')).revealImages, second);
+});
+
 test('server denies direct phase/order/schema/provider/version/private/deletion attacks', async () => {
     const h = await host(), a = await guest('Guarded'), outsider = await guest();
     const base = 'events/fixture';

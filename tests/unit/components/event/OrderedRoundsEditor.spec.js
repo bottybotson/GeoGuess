@@ -86,4 +86,27 @@ describe('OrderedRoundsEditor', () => {
         expect(second.confirmation).toBe(confirmationKey(second));
         wrapper.destroy();
     });
+
+    it('looks up the chosen location and discards callbacks after the selected round changes', async () => {
+        let callback;
+        const getPanorama = jest.fn((_, setResult) => { callback = setResult; });
+        const lookupLoader = jest.fn().mockResolvedValue({ StreetViewService: class { getPanorama(...args) { getPanorama(...args); } } });
+        const wrapper = mount(OrderedRoundsEditor, { propsData: { mapsLoader: lookupLoader, adminMode: true } });
+        wrapper.vm.selectLocation({ lat: 47, lng: 8 });
+        const prior = wrapper.vm.findPanorama();
+        await Promise.resolve();
+        expect(getPanorama).toHaveBeenCalledWith({ location: { lat: 47, lng: 8 }, radius: 50 }, expect.any(Function));
+        wrapper.vm.addRound();
+        callback({ location: { pano: 'outdated' } }, 'OK');
+        await prior;
+        expect(wrapper.vm.rounds.every(round => round.panoramaId === '')).toBe(true);
+
+        wrapper.vm.selectLocation({ lat: 46, lng: 7 });
+        const current = wrapper.vm.findPanorama();
+        await Promise.resolve();
+        callback({ location: { pano: 'selected' } }, 'OK');
+        await current;
+        expect(wrapper.vm.activeRound).toMatchObject({ panoramaId: 'selected', answerLat: '46', answerLng: '7', confirmation: '' });
+        wrapper.destroy();
+    });
 });

@@ -23,6 +23,22 @@ function validTitle(title) {
     return typeof title === 'string' && title === title.trim() &&
         Array.from(title).length >= 1 && Array.from(title).length <= 120 && !placeholder(title);
 }
+// Keep these checks aligned with src/event/reveal-images.js. The staged
+// deployment copies this trusted validator as a standalone file.
+function validRevealImages(images) {
+    if (!Array.isArray(images) || images.length < 1 || images.length > 3) return false;
+    const text = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max && value === value.trim();
+    return Array.from(images).every(image => {
+        const caption = plain(image) && Object.hasOwn(image, 'caption');
+        if (!exact(image, ['url', 'alt', ...(caption ? ['caption'] : [])]) ||
+            !text(image.url, 1024) || !/^https:\/\//.test(image.url) || /[\s\\]/.test(image.url) ||
+            !text(image.alt, 160) || (caption && !text(image.caption, 280))) return false;
+        try {
+            const url = new URL(image.url);
+            return !!url.hostname && !url.username && !url.password;
+        } catch { return false; }
+    });
+}
 function validV1(event) {
     if (!exact(event.public, ['title', 'phase']) || event.public.phase !== 'lobby' ||
         !validTitle(event.public.title) || !exact(event.private, ['round'])) throw fail('invalid-event');
@@ -47,7 +63,9 @@ function validV2(event) {
         const round = rounds[id];
         const names = ['id', 'panoramaId', 'heading', 'pitch', 'answer', 'difficulty',
             ...(index > 1 ? ['previousRoundId'] : []), ...(index < pub.roundCount ? ['nextRoundId'] : [])];
-        if (!exact(round, names) || round.id !== id ||
+        const hasImages = plain(round) && Object.hasOwn(round, 'revealImages');
+        if (hasImages) names.push('revealImages');
+        if (!exact(round, names) || round.id !== id || (hasImages && !validRevealImages(round.revealImages)) ||
             typeof round.panoramaId !== 'string' || !round.panoramaId.trim() || round.panoramaId !== round.panoramaId.trim() ||
             round.panoramaId.length > 512 || placeholder(round.panoramaId) ||
             !number(round.heading, 0, 359.99999999999994) || !number(round.pitch, -90, 90) ||

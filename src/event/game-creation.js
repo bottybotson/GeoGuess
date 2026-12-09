@@ -6,6 +6,8 @@ const validRequestId = value => typeof value === 'string' && REQUEST_ID.test(val
 
 const messages = {
     'invalid-request': 'The creation request was invalid. Reload this host page and try again.',
+    'invalid-draft': 'This draft cannot be launched. Review its round setup and try again.',
+    'organizer-required': 'This account does not have permission to launch a lobby.',
     'method-not-allowed': 'The creation service is unavailable for this request.',
     'payload-too-large': 'The creation request could not be sent. Reload this host page and try again.',
     'unsupported-media-type': 'The creation service could not accept this request.',
@@ -69,12 +71,23 @@ export async function createGameFromHost({ sourceEventId, requestId, token, fetc
     if (!validEventId(sourceEventId) || !validRequestId(requestId) || typeof token !== 'string' || !token) {
         throw new GameCreationError('invalid-request');
     }
+    return sendCreation({ sourceEventId, requestId }, token, fetchImpl, sourceEventId);
+}
+
+export async function createGameFromDraft({ seed, requestId, token, fetchImpl = fetch }) {
+    if (!seed || seed.public?.formatVersion !== 2 || !validRequestId(requestId) || typeof token !== 'string' || !token) {
+        throw new GameCreationError('invalid-request');
+    }
+    return sendCreation({ seed, requestId }, token, fetchImpl);
+}
+
+async function sendCreation(payload, token, fetchImpl, sourceEventId) {
     let response;
     try {
         response = await fetchImpl('/api/event-creations', {
             method: 'POST',
             headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ sourceEventId, requestId }),
+            body: JSON.stringify(payload),
             credentials: 'omit',
             cache: 'no-store',
         });

@@ -25,6 +25,19 @@ function v2Fixture(count = 2) {
 const user = { uid: 'host-a', disabled: false, providerData: [{ providerId: 'password' }] };
 const env = { GCLOUD_PROJECT: PROJECT, FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:9099', FIREBASE_DATABASE_EMULATOR_HOST: '127.0.0.1:9009' };
 const rejects = (promise, code) => assert.rejects(promise, error => error.code === code && error.message === code);
+test('v2 keeps bounded canonical reveal imagery in private round data', () => {
+    const image = { url: 'https://images.example.com/first.png', alt: 'First image', caption: 'A caption' };
+    const seed = v2Fixture();
+    seed.event.private.rounds.r02.revealImages = [image];
+    assert.deepEqual(validate(seed, target).event, seed.event);
+    for (const bad of [[], null, [image, image, image, image], [{ ...image, alt: ' ' }],
+        [{ ...image, url: 'http://images.example.com/path' }], [{ ...image, url: 'https://user:secret@images.example.com/path' }],
+        [{ ...image, caption: 'a'.repeat(281) }], [{ ...image, extra: true }]]) {
+        seed.event.private.rounds.r02.revealImages = bad;
+        assert.throws(() => validate(seed, target), { code: 'invalid-round' });
+    }
+});
+
 test('dry-run makes no adapter calls and does not pretend to verify identity or panorama', async () => {
     const adapter = new Proxy({}, { get() { throw new Error('adapter must not be touched'); } });
     assert.deepEqual(await provision(fixture(), target, { adapter, apply: 'false' }), { status: 'valid-dry-run', identityVerified: false, panoramaVerified: false, written: false });

@@ -34,6 +34,13 @@ A single, live, host-led GeoGuessr-style game at a birthday celebration. Locatio
 | R13 | P1 | Separate admin and presentation pages | Prefer a dedicated host/admin page for settings and live controls plus a separate spectator/presentation URL. Changing admin settings or navigating the admin page must not disrupt the projected view. Role/access boundaries remain required by R01/R07 even before this convenience is delivered. |
 | R14 | P2 | Optional host passkey sign-in | Let an authorized host enrol a passkey for a trusted device, keep the event tied to the same host identity, and provide a recovery method. The private key stays under the device or passkey manager’s control. Guests continue to join without an account. |
 
+## P0 product verification for the next private release
+
+Use a fresh browser profile, a narrow phone viewport, and a two-round rehearsal with one submitted guess and one missed guess. Record the build revision, viewport, language, and result for each check.
+
+- **R00, event language.** A fresh profile shows Swiss Standard German on the guest, host, setup and presenter routes. The language selector is keyboard accessible and leaves the map, timer and primary actions usable on a phone. Switch to English during a round and verify that app text changes immediately while the round, unsent pin and host login are preserved. Reload and verify that English persists. Check app-owned map labels separately from Google’s built-in map controls, which retain their startup language. [Issue #94](https://github.com/bottybotson/GeoGuess/issues/94)
+- **R07 and R10, reveal map.** Before the host reveals, the answer is hidden. After reveal, the player with a saved guess sees both locations in view, with a dotted connector and readable, localized **Your guess** and **Actual location** labels. The marker shapes distinguish the two without colour. A player who missed the round sees only the labeled actual location. Advance to the next round and verify that the previous line, markers and answer disappear. [Issue #91](https://github.com/bottybotson/GeoGuess/issues/91)
+
 ## Explicit boundaries
 
 - Live synchronized session only; **no join-anytime game mode** is needed.

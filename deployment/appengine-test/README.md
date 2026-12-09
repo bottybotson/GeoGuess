@@ -51,8 +51,17 @@ and [read-only follow-up](https://github.com/bottybotson/GeoGuess/issues/81#issu
 
 The operation and security/retry contract is
 [host-game-creation-contract.md](../../docs/host-game-creation-contract.md).
-`POST /api/event-creations` accepts only `{sourceEventId,requestId}` (32 lowercase
-hexadecimal characters for the request ID). It returns `201 created` or
+`POST /api/event-creations` accepts `{sourceEventId,requestId}` for replay or
+`{requestId,seed}` to launch an organizer's saved draft (32 lowercase
+hexadecimal characters for the request ID). A draft seed is the canonical
+format-2 event object with its original lobby state and with `hostUid` equal
+to the authenticated organizer's UID. The runtime grants this operation only
+to UIDs named in `EVENT_CREATION_ORGANIZER_UIDS`, a comma-separated App Engine
+setting. An absent or malformed list disables draft launch while leaving
+replay subject to its existing source ownership check. Set the allowlist
+through deployment configuration after authorization.
+
+The endpoint returns `201 created` or
 `200 already-created` with `{status,eventId,links:{host,join,presenter}}` and
 canonical relative paths. Errors contain only `{error:fixed-code}`. Every API
 response is JSON/no-store/noindex/nosniff; unknown API paths never become SPA HTML.
@@ -60,7 +69,7 @@ response is JSON/no-store/noindex/nosniff; unknown API paths never become SPA HT
 ## Server boundaries
 
 - `http.cjs` enforces the exact path/method, configured same-origin Origin,
-  Bearer header, JSON and 1 KiB body. Its 30-second budget includes body intake,
+  Bearer header, JSON and body limit (1 KiB replay or 256 KiB draft). Its 30-second budget includes body intake,
   lazy runtime initialization, authentication and database operations. Cookies,
   forwarded headers and request Host select no identity or target.
 - `runtime.cjs` refuses disabled/non-App-Engine use, a foreign project, emulator
@@ -72,6 +81,9 @@ response is JSON/no-store/noindex/nosniff; unknown API paths never become SPA HT
   password sign-in provider and enabled matching password user. It reads only the
   source host UID before ownership succeeds, then one coherent source snapshot
   and a second ownership check. Missing/non-owned sources are indistinguishable.
+  Draft launch checks organizer authorization before validating the submitted
+  fresh seed and performs no source lookup. Changed draft contents or switching
+  operation with an existing request ID returns `request-conflict`.
 - Fresh seed extraction selects only canonical v1/v2 configuration and rebuilds
   the lobby. Played/completed progress, participants, slots, guesses, timing,
   results and totals are excluded. Source data is never written.
@@ -186,6 +198,14 @@ frontend staging manifest was generated outside the checkout; fresh staged
 pinned Admin modules/canonical validator, and served fail-closed JSON 503 with
 runtime disabled on Node 22.23.4.
 These checks do not establish live readiness or authorize deployment.
+
+## Admin draft editor preview
+
+Build with `VUE_APP_DRAFT_LAUNCH_ENABLED=false` when deploying the editor
+without the dedicated lobby-creation runtime identity. The admin route
+`/event/admin` can save device-local drafts with round locations and optional
+reveal images. The launch action becomes available after the runtime activation
+checks pass and the matching Firebase reveal Rules are published.
 
 ## #81 activation gate
 

@@ -114,6 +114,48 @@ describe('EventSetup', () => {
         wrapper.destroy();
     });
 
+    it('saves confirmed rounds as a device-local draft, reopens it and isolates other hosts', async () => {
+        const propsData = { mapsLoader, adminMode: true, adminHostUid: 'test-draft-owner' };
+        const wrapper = mount(EventSetup, { propsData });
+        expect(wrapper.find('#event-setup-project').exists()).toBe(false);
+        await wrapper.find('#event-setup-title').setValue('Saved event');
+        expect(wrapper.find('#event-setup-save-draft').element.disabled).toBe(true);
+        const editor = wrapper.findComponent(OrderedRoundsEditor).vm;
+        Object.assign(editor.activeRound, { panoramaId: 'test-panorama', heading: '90', pitch: '0', answerLat: '47', answerLng: '8' });
+        await wrapper.vm.$nextTick();
+        editor.previewChoiceHandler({ panoramaId: 'test-panorama', heading: 90, pitch: 0 });
+        await wrapper.vm.$nextTick();
+        await wrapper.find('#event-setup-save-draft').trigger('click');
+        const launchEvent = wrapper.vm.savedLaunchEvent;
+        expect(launchEvent).toMatchObject({
+            hostUid: propsData.adminHostUid,
+            public: { title: 'Saved event', formatVersion: 2, state: { phase: 'lobby' } },
+            private: { rounds: { r01: { panoramaId: 'test-panorama' } } },
+        });
+        const draftId = wrapper.vm.selectedDraftId;
+        wrapper.destroy();
+
+        const reloaded = mount(EventSetup, { propsData });
+        await reloaded.vm.$nextTick();
+        const picker = reloaded.find('#event-setup-saved-draft');
+        await picker.setValue(draftId);
+        expect(reloaded.vm.savedLaunchEvent).toEqual(launchEvent);
+        await reloaded.find('#event-setup-title').setValue('Unsaved edit');
+        expect(reloaded.vm.savedLaunchEvent).toBeNull();
+
+        const differentHost = mount(EventSetup, { propsData: { ...propsData, adminHostUid: 'other-host' } });
+        await differentHost.vm.$nextTick();
+        expect(differentHost.findAll('#event-setup-saved-draft option')).toHaveLength(1);
+        differentHost.destroy();
+
+        reloaded.vm.confirmDelete = true;
+        reloaded.vm.deleteDraft();
+        await reloaded.vm.$nextTick();
+        expect(reloaded.findAll('#event-setup-saved-draft option')).toHaveLength(1);
+        expect(reloaded.vm.savedLaunchEvent).toBeNull();
+        reloaded.destroy();
+    });
+
     it('downloads a JSON blob and revokes its object URL on replacement and destroy', async () => {
         const createObjectURL = jest.fn(() => 'blob:seed-test');
         const revokeObjectURL = jest.fn();

@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const { createServer } = require('./server.cjs');
 const { createCreationService } = require('./creation.cjs');
 const { ORIGIN } = require('./policy.cjs');
-const { fixture, input, deferred } = require('./test-fixtures.cjs');
+const { fixture, input, deferred, seed } = require('./test-fixtures.cjs');
 async function listening(t, options = {}) {
   const f = fixture(); let loads = 0;
   const server = createServer({ runtime: { async getService() { loads++; return createCreationService(f); } }, ...options });
@@ -84,6 +84,20 @@ test('slow request bodies share the overall deadline and do not load the runtime
     request.on('error', reject); request.write('{');
   });
   safe(response, 503, 'service-unavailable'); assert.equal(loads(), 0);
+});
+
+test('the draft body allows a full ordered game while bounding oversized input', async t => {
+  const { port } = await listening(t);
+  const f = fixture();
+  const { port: organizerPort } = await listening(t, { runtime: { getService: () => createCreationService({ ...f, organizerUids: ['host'] }) } });
+  const body = JSON.stringify({ requestId: input.requestId, seed: seed(20) });
+  assert.ok(Buffer.byteLength(body) > 1024);
+  safe(await call(port, { body }), 403, 'organizer-required');
+  const launch = await call(organizerPort, { body });
+  safe(launch, 201);
+  assert.equal(f.events.get(launch.body.eventId).public.roundCount, 20);
+  safe(await call(organizerPort, { body }), 200);
+  safe(await call(organizerPort, { body: body.padEnd(256 * 1024 + 1) }), 413, 'payload-too-large');
 });
 
 test('deadline encompasses runtime initialization and late rejection is safely tracked', async t => {

@@ -47,6 +47,7 @@ export default {
         fill: { type: Boolean, default: false },
         gestureHandling: { type: String, default: 'auto' },
         compareGuess: { type: Boolean, default: false },
+        selectionLabel: { type: String, default: '' },
     },
     data() {
         return {
@@ -67,10 +68,11 @@ export default {
         hasAnswer() { return validCoords(this.answer); },
         hasGuess() { return validCoords(this.selected); },
         mapLabel() {
+            if (this.selectionLabel) return this.selectionLabel;
             if (!this.hasAnswer) return this.eventText('map.guessMap');
             return this.eventText(this.hasGuess ? 'map.answerAndGuess' : 'map.answerOnly');
         },
-        guessTitle() { return this.eventText('map.yourGuess'); },
+        guessTitle() { return this.selectionLabel || this.eventText('map.yourGuess'); },
         answerTitle() { return this.eventText(this.compareGuess ? 'map.actualLocation' : 'map.correctLocation'); },
     },
     watch: {

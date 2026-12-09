@@ -1,10 +1,16 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { assertRuntime, createRuntime } = require('./runtime.cjs');
+const { assertRuntime, createRuntime, readOrganizerUids } = require('./runtime.cjs');
 const { PROJECT, DATABASE } = require('./policy.cjs');
 const email = 'event-create-runtime@customgeoguess.iam.gserviceaccount.com';
 const environment = { EVENT_CREATION_ENABLED: 'true', GAE_ENV: 'standard', GCLOUD_PROJECT: PROJECT, EVENT_CREATION_SERVICE_ACCOUNT: email };
+test('organizer allowlist is closed for missing or partially invalid settings', () => {
+  assert.deepEqual(readOrganizerUids(' first-id , second_id '), ['first-id', 'second_id']);
+  for (const value of [undefined, '', 'first-id,', 'first-id,invalid/path', '*']) {
+    assert.deepEqual(readOrganizerUids(value), []);
+  }
+});
 function dependencies() {
   const calls = [];
   const credential = { async isComputeEngineCredential() { calls.push('adc-compute'); return true; }, async getServiceAccountEmail() { calls.push('adc-email'); return email; } };

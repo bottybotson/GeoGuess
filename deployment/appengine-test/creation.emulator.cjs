@@ -87,6 +87,27 @@ test('actual Auth/RTDB emulator endpoint proof', { timeout: 90000 }, async t => 
       const second = await service().create(account.idToken, { sourceEventId, requestId: randomBytes(16).toString('hex') });
       events.add(second.eventId); assert.notEqual(second.eventId, id);
     });
+    await t.test('an authorized password organizer launches a draft once without a source lobby', async () => {
+      const organizer = await signup(); users.push(organizer.localId); ledgers.add(organizer.localId);
+      const input = { requestId: randomBytes(16).toString('hex'), seed: seed(2, organizer.localId) };
+      const drafts = () => createCreationService({ auth, store, target, organizerUids: [organizer.localId] });
+      await assert.rejects(service().create(organizer.idToken, input), { code: 'organizer-required' });
+      await assert.rejects(drafts().create(account.idToken, input), { code: 'organizer-required' });
+      const results = await Promise.all(Array.from({ length: 3 }, () => drafts().create(organizer.idToken, input)));
+      const [{ eventId }] = results;
+      events.add(eventId);
+      assert.equal(results.filter(result => result.status === 'created').length, 1);
+      assert.deepEqual(new Set(results.map(result => result.eventId)), new Set([eventId]));
+      assert.deepEqual((await db.ref(`events/${eventId}`).once('value')).val(), input.seed);
+      const edited = clone(input);
+      edited.seed.public.title = 'Edited snapshot';
+      await assert.rejects(drafts().create(organizer.idToken, edited), { code: 'request-conflict' });
+      const later = await drafts().create(organizer.idToken, { ...edited, requestId: randomBytes(16).toString('hex') });
+      events.add(later.eventId);
+      assert.notEqual(later.eventId, eventId);
+      assert.deepEqual((await db.ref(`events/${later.eventId}`).once('value')).val(), edited.seed);
+      assert.deepEqual((await db.ref(`events/${eventId}`).once('value')).val(), input.seed);
+    });
     await t.test('real Admin rejects anonymous/foreign/expired/revoked/disabled identities and enforces source ownership', async () => {
       const anonymous = await signup(true); users.push(anonymous.localId);
       const other = await signup(); users.push(other.localId);

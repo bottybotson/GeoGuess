@@ -20,6 +20,12 @@ const router = new Router({
     mode: 'history',
     routes: [
         {
+            path: '/event/admin',
+            name: 'event-admin',
+            component: () => import('@/pages/event/EventAdmin.vue'),
+            props: () => ({ mapsLoader: eventMapsLoader, hostClient: getEventHostClient() }),
+        },
+        {
             path: '/event/setup',
             name: 'event-setup',
             component: () => import('@/pages/event/EventSetup.vue'),
