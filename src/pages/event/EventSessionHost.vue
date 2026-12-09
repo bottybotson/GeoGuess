@@ -40,6 +40,7 @@
                 <EventRoundResults v-if="reveal" :reveal="reveal" cumulative />
             </template>
             <EventGameCreation :source-event-id="eventId" :host-uid="authUid || ''" :host-client="hostClient" />
+            <a href="/event/admin">{{ eventText('setup.drafts') }}</a>
         </section>
     </main>
 </template>

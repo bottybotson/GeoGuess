@@ -82,7 +82,7 @@
               "reveal": {
                 ".read": "root.child('events').child($event).child('public').child('formatVersion').val() == 2",
                 ".write": "root.child('events').child($event).child('public').child('formatVersion').val() == 2 && auth != null && auth.uid == root.child('events').child($event).child('hostUid').val() && auth.token.firebase.sign_in_provider == 'password' && $round.matches(/^r(0[1-9]|1[0-9]|20)$/) && !data.exists() && newData.exists() && root.child('events').child($event).child('public').child('state').child('roundId').val() == $round && root.child('events').child($event).child('public').child('state').child('phase').val() == 'closed' && newData.parent().parent().parent().child('state').child('phase').val() == 'reveal' && newData.parent().parent().parent().child('state').child('lastRevealedRoundId').val() == $round && newData.parent().parent().parent().child('state').child('roundId').val() == $round && newData.parent().parent().parent().child('state').child('revision').val() == root.child('events').child($event).child('public').child('state').child('revision').val() + 1",
-                ".validate": "newData.hasChildren(['roundId','answer','results'])",
+                ".validate": "newData.hasChildren(['roundId','answer','results']) && newData.child('revealImages').exists() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').exists()",
                 "roundId": {
                   ".validate": "newData.val() == $round"
                 },
@@ -120,6 +120,57 @@
                     "totalPoints": {
                       ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 100000 && (($round == 'r01' && newData.val() == newData.parent().child('points').val()) || ($round != 'r01' && root.child('events').child($event).child('public').child('rounds').child(root.child('events').child($event).child('private').child('rounds').child($round).child('previousRoundId').val()).child('reveal').child('results').child($uid).child('totalPoints').exists() && newData.val() == root.child('events').child($event).child('public').child('rounds').child(root.child('events').child($event).child('private').child('rounds').child($round).child('previousRoundId').val()).child('reveal').child('results').child($uid).child('totalPoints').val() + newData.parent().child('points').val()))"
                     }
+                  }
+                },
+                "revealImages": {
+                  "0": {
+                    ".validate": "newData.hasChildren(['url','alt']) && newData.child('caption').exists() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('0').child('caption').exists()",
+                    "url": {
+                      ".validate": "newData.isString() && newData.val() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('0').child('url').val()"
+                    },
+                    "alt": {
+                      ".validate": "newData.isString() && newData.val() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('0').child('alt').val()"
+                    },
+                    "caption": {
+                      ".validate": "newData.isString() && newData.val() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('0').child('caption').val()"
+                    },
+                    "$other": {
+                      ".validate": false
+                    }
+                  },
+                  "1": {
+                    ".validate": "newData.hasChildren(['url','alt']) && newData.child('caption').exists() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('1').child('caption').exists()",
+                    "url": {
+                      ".validate": "newData.isString() && newData.val() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('1').child('url').val()"
+                    },
+                    "alt": {
+                      ".validate": "newData.isString() && newData.val() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('1').child('alt').val()"
+                    },
+                    "caption": {
+                      ".validate": "newData.isString() && newData.val() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('1').child('caption').val()"
+                    },
+                    "$other": {
+                      ".validate": false
+                    }
+                  },
+                  "2": {
+                    ".validate": "newData.hasChildren(['url','alt']) && newData.child('caption').exists() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('2').child('caption').exists()",
+                    "url": {
+                      ".validate": "newData.isString() && newData.val() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('2').child('url').val()"
+                    },
+                    "alt": {
+                      ".validate": "newData.isString() && newData.val() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('2').child('alt').val()"
+                    },
+                    "caption": {
+                      ".validate": "newData.isString() && newData.val() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('2').child('caption').val()"
+                    },
+                    "$other": {
+                      ".validate": false
+                    }
+                  },
+                  ".validate": "newData.child('0').exists() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('0').exists() && newData.child('1').exists() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('1').exists() && newData.child('2').exists() == root.child('events').child($event).child('private').child('rounds').child($round).child('revealImages').child('2').exists()",
+                  "$other": {
+                    ".validate": false
                   }
                 },
                 "$other": {

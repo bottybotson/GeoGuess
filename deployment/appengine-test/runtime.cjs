@@ -1,5 +1,5 @@
 'use strict';
-const { PROJECT, DATABASE, fail } = require('./policy.cjs');
+const { PROJECT, DATABASE, fail, uidValid } = require('./policy.cjs');
 const { createAdminStore } = require('./store.cjs');
 const { createCreationService } = require('./creation.cjs');
 const emulatorKeys = ['FIREBASE_AUTH_EMULATOR_HOST', 'FIREBASE_DATABASE_EMULATOR_HOST', 'FIRESTORE_EMULATOR_HOST', 'FIREBASE_STORAGE_EMULATOR_HOST'];
@@ -15,6 +15,11 @@ function assertRuntime(environment) {
       !/^[a-z][a-z0-9-]{4,28}[a-z0-9]@customgeoguess\.iam\.gserviceaccount\.com$/.test(environment.EVENT_CREATION_SERVICE_ACCOUNT)) throw fail('service-unavailable');
 }
 const loadAdmin = () => ({ app: require('firebase-admin/app'), auth: require('firebase-admin/auth'), database: require('firebase-admin/database') });
+function readOrganizerUids(value) {
+  if (typeof value !== 'string') return [];
+  const uids = value.split(',').map(uid => uid.trim());
+  return uids.every(uidValid) ? uids : [];
+}
 function createRuntime({ environment = process.env, loadSdk = loadAdmin, fetchMetadata = globalThis.fetch } = {}) {
   let loading;
   const initialize = async () => {
@@ -35,6 +40,7 @@ function createRuntime({ environment = process.env, loadSdk = loadAdmin, fetchMe
         typeof credential.getServiceAccountEmail !== 'function' || await credential.getServiceAccountEmail() !== environment.EVENT_CREATION_SERVICE_ACCOUNT) throw fail('service-unavailable');
     const app = sdk.app.initializeApp({ projectId: PROJECT, databaseURL: DATABASE, credential }, 'event-creation-runtime');
     return createCreationService({ auth: sdk.auth.getAuth(app), store: createAdminStore(sdk.database.getDatabase(app)),
+      organizerUids: readOrganizerUids(environment.EVENT_CREATION_ORGANIZER_UIDS),
       target: { projectId: PROJECT, databaseUrl: DATABASE } });
   };
   return {
@@ -46,4 +52,4 @@ function createRuntime({ environment = process.env, loadSdk = loadAdmin, fetchMe
     },
   };
 }
-module.exports = { createRuntime, assertRuntime };
+module.exports = { createRuntime, assertRuntime, readOrganizerUids };

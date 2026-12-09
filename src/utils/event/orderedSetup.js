@@ -1,3 +1,5 @@
+const { normalizeRevealImages } = require('@/event/reveal-images');
+
 const MAX_ROUNDS = 20;
 const MIN_ROUNDS = 1;
 
@@ -7,7 +9,7 @@ function createRound() {
     return {
         localId: `round-${nextLocalId++}`,
         panoramaId: '', heading: '', pitch: '', answerLat: '', answerLng: '', difficulty: '2000',
-        confirmation: '',
+        confirmation: '', revealImages: [],
     };
 }
 
@@ -69,11 +71,12 @@ function validTitle(title) {
         Array.from(title).length <= 120 && !placeholder(title);
 }
 
-function buildSeed({ projectId, databaseUrl, eventId, hostUid, title }, rows) {
+function buildOrderedEvent({ hostUid, title }, rows) {
     if (!Array.isArray(rows) || rows.length < MIN_ROUNDS || rows.length > MAX_ROUNDS || !validTitle(title)) return null;
     const rounds = {};
     for (let index = 0; index < rows.length; index++) {
         const row = rows[index];
+        if (!row || typeof row !== 'object') return null;
         const values = roundValues(row);
         if (!values.valid || !isConfirmed(row)) return null;
         const id = `r${String(index + 1).padStart(2, '0')}`;
@@ -83,21 +86,30 @@ function buildSeed({ projectId, databaseUrl, eventId, hostUid, title }, rows) {
         };
         if (index > 0) round.previousRoundId = `r${String(index).padStart(2, '0')}`;
         if (index < rows.length - 1) round.nextRoundId = `r${String(index + 2).padStart(2, '0')}`;
+        try {
+            const images = normalizeRevealImages(row.revealImages);
+            if (images.length) round.revealImages = images;
+        } catch (error) {
+            return null;
+        }
         rounds[id] = round;
     }
+    return {
+        hostUid,
+        public: {
+            title, formatVersion: 2, roundCount: rows.length,
+            state: { phase: 'lobby', roundId: 'r01', revision: 0 },
+        },
+        private: { rounds },
+    };
+}
+
+function buildSeed({ projectId, databaseUrl, eventId, hostUid, title }, rows) {
+    const event = buildOrderedEvent({ hostUid, title }, rows);
+    if (!event) return null;
     try {
         const url = new URL(databaseUrl);
-        return {
-            projectId, databaseUrl: url.origin, eventId,
-            event: {
-                hostUid,
-                public: {
-                    title, formatVersion: 2, roundCount: rows.length,
-                    state: { phase: 'lobby', roundId: 'r01', revision: 0 },
-                },
-                private: { rounds },
-            },
-        };
+        return { projectId, databaseUrl: url.origin, eventId, event };
     } catch (error) {
         return null;
     }
@@ -105,5 +117,5 @@ function buildSeed({ projectId, databaseUrl, eventId, hostUid, title }, rows) {
 
 module.exports = {
     MAX_ROUNDS, MIN_ROUNDS, createRound, confirmationKey, isConfirmed, roundValues,
-    canAdd, canRemove, moveRound, removeRound, buildSeed,
+    canAdd, canRemove, moveRound, removeRound, buildSeed, buildOrderedEvent,
 };

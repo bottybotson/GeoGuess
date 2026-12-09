@@ -64,6 +64,38 @@ function sessionWithListener(getReveal = jest.fn()) {
 }
 
 describe('EventPresentation', () => {
+    it('shows current-round images only during reveal and keeps results available when an image fails', async () => {
+        const lobby = clientWithListener();
+        const session = sessionWithListener(jest.fn().mockResolvedValue({
+            ...reveal('r01', { lat: 10, lng: 20 }, { guest_1: { nickname: 'Alex', points: 10, totalPoints: 10 } }),
+            revealImages: [{ url: 'https://images.example.com/view.png', alt: 'Historic view', caption: 'A view in 1920' },
+                { url: 'https://images.example.com/second.png', alt: 'Second view' }],
+        }));
+        const wrapper = mount(EventPresentation, { propsData: { eventId: 'party', lobbyClient: lobby, sessionClient: session } });
+        lobby.listeners[0].onChange(multiProjection('guessing'));
+        session.stateListeners[0].onChange(state('guessing', 'r01'));
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find('.round-reveal-images').exists()).toBe(false);
+        expect(session.getReveal).not.toHaveBeenCalled();
+
+        session.stateListeners[0].onChange(state('reveal', 'r01', 'r01'));
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const images = wrapper.find('.round-reveal-images');
+        expect(images.find('img').attributes('alt')).toBe('Historic view');
+        expect(images.find('figcaption').text()).toBe('A view in 1920');
+        await images.find('img').trigger('error');
+        expect(images.find('[role="status"]').exists()).toBe(true);
+        expect(wrapper.find('.event-round-results').exists()).toBe(true);
+        await images.findAll('button').at(1).trigger('click');
+        expect(images.find('img').attributes('alt')).toBe('Second view');
+
+        session.stateListeners[0].onChange(state('ready', 'r02', 'r01'));
+        await wrapper.vm.$nextTick();
+        expect(wrapper.find('.round-reveal-images').exists()).toBe(false);
+        expect(wrapper.find('.event-round-results').exists()).toBe(true);
+        wrapper.destroy();
+    });
+
     it('shows loading until the public projection arrives, then renders the view and public join URL', async () => {
         const client = clientWithListener();
         const wrapper = mount(EventPresentation, {

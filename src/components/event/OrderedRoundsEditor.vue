@@ -26,6 +26,21 @@
         <template v-if="activeRound">
             <fieldset class="ordered-rounds__fields">
                 <legend>{{ eventText('setup.roundDetails', { round: activeIndex + 1 }) }}</legend>
+                <template v-if="adminMode">
+                    <button type="button" :aria-expanded="mapVisible ? 'true' : 'false'" @click="mapVisible = !mapVisible">
+                        {{ eventText(mapVisible ? 'setup.hideLocationMap' : 'setup.openLocationMap') }}
+                    </button>
+                    <template v-if="mapVisible">
+                        <p>{{ eventText('setup.locationMapHelp') }}</p>
+                        <EventGuessMap
+                            :maps-loader="mapsLoader"
+                            :selected="selectedLocation"
+                            :selection-label="eventText('setup.locationMap')"
+                            gesture-handling="cooperative"
+                            @select="selectLocation"
+                        />
+                    </template>
+                </template>
                 <label :for="fieldId('panoramaId')">{{ eventText('setup.panoramaId') }}</label>
                 <input :id="fieldId('panoramaId')" v-model="activeRound.panoramaId" autocomplete="off" spellcheck="false">
                 <label :for="fieldId('heading')">{{ eventText('setup.cameraHeading') }}</label>
@@ -36,9 +51,16 @@
                 <input :id="fieldId('answerLat')" v-model="activeRound.answerLat" inputmode="decimal" autocomplete="off">
                 <label :for="fieldId('answerLng')">{{ eventText('setup.answerLng') }}</label>
                 <input :id="fieldId('answerLng')" v-model="activeRound.answerLng" inputmode="decimal" autocomplete="off">
+                <template v-if="adminMode">
+                    <button type="button" :disabled="!validLocation || locating" @click="findPanorama">
+                        {{ eventText('setup.findPanorama') }}
+                    </button>
+                    <p v-if="lookupMessage" role="status">{{ eventText(lookupMessage) }}</p>
+                </template>
                 <label :for="fieldId('difficulty')">{{ eventText('setup.difficulty') }}</label>
                 <input :id="fieldId('difficulty')" v-model="activeRound.difficulty" inputmode="decimal" autocomplete="off">
             </fieldset>
+            <RoundRevealImagesEditor v-if="adminMode" :key="activeId" v-model="activeRound.revealImages" />
 
             <section class="ordered-rounds__preview" aria-labelledby="ordered-preview-title">
                 <h3 id="ordered-preview-title">{{ eventText('setup.roundPreview', { round: activeIndex + 1 }) }}</h3>
@@ -61,7 +83,9 @@
 
 <script>
 import eventLanguage from '@/lang/event-language';
+import EventGuessMap from '@/components/event/EventGuessMap.vue';
 import EventPanoramaPreview from '@/components/event/EventPanoramaPreview.vue';
+import RoundRevealImagesEditor from '@/components/event/RoundRevealImagesEditor.vue';
 import {
     MAX_ROUNDS, createRound, confirmationKey, isConfirmed, roundValues,
     canAdd, canRemove, moveRound, removeRound,
@@ -70,16 +94,37 @@ import {
 export default {
     name: 'OrderedRoundsEditor',
     mixins: [eventLanguage],
-    components: { EventPanoramaPreview },
-    props: { mapsLoader: { type: Function, required: true } },
+    components: { EventGuessMap, EventPanoramaPreview, RoundRevealImagesEditor },
+    props: {
+        mapsLoader: { type: Function, required: true },
+        initialRows: { type: Array, default: () => [] },
+        adminMode: { type: Boolean, default: false },
+    },
     data() {
-        const first = createRound();
-        return { rounds: [first], activeId: first.localId, MAX_ROUNDS };
+        const rounds = this.initialRows.length
+            ? this.initialRows.map(row => ({ ...createRound(), ...row, revealImages: (row.revealImages || []).map(image => ({ ...image })) }))
+            : [createRound()];
+        return {
+            rounds, activeId: rounds[0].localId, MAX_ROUNDS, mapVisible: false,
+            lookupMessage: '', locating: false, lookupRevision: 0,
+        };
     },
     computed: {
         activeIndex() { return this.rounds.findIndex(round => round.localId === this.activeId); },
         activeRound() { return this.rounds[this.activeIndex] || null; },
         values() { return this.activeRound ? roundValues(this.activeRound) : {}; },
+        validLocation() {
+            const { lat, lng } = this.values;
+            return Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lng) && lng >= -180 && lng <= 180;
+        },
+        selectedLocation() {
+            return this.validLocation ? { lat: this.values.lat, lng: this.values.lng } : null;
+        },
+        lookupKey() {
+            return this.activeRound ? JSON.stringify([
+                this.activeId, this.activeRound.answerLat, this.activeRound.answerLng, this.activeRound.panoramaId,
+            ]) : '';
+        },
         previewValid() {
             return this.activeRound && this.values.panoramaId && this.values.panoramaId.length <= 512 &&
                 this.activeRound.panoramaId.trim() === this.activeRound.panoramaId &&
@@ -98,6 +143,14 @@ export default {
         canRemove() { return canRemove(this.rounds); },
     },
     watch: {
+        lookupKey: {
+            sync: true,
+            handler() {
+                this.lookupRevision += 1;
+                this.locating = false;
+                this.lookupMessage = '';
+            },
+        },
         rounds: {
             deep: true,
             handler() {
@@ -110,10 +163,46 @@ export default {
         },
     },
     mounted() { this.emitRows(); },
+    beforeDestroy() { this.lookupRevision += 1; },
     methods: {
         isConfirmed,
         fieldId(field) { return `ordered-round-${this.activeRound.localId}-${field}`; },
         emitRows() { this.$emit('change', this.rounds.map(round => ({ ...round }))); },
+        selectLocation({ lat, lng }) {
+            this.activeRound.answerLat = String(lat);
+            this.activeRound.answerLng = String(lng);
+            this.activeRound.panoramaId = '';
+            this.activeRound.confirmation = '';
+        },
+        async findPanorama() {
+            if (!this.validLocation || this.locating) return;
+            const revision = ++this.lookupRevision;
+            const { lat, lng } = this.values;
+            this.locating = true;
+            this.lookupMessage = 'setup.locatingPanorama';
+            try {
+                const maps = await this.mapsLoader();
+                if (revision !== this.lookupRevision) return;
+                const panoramaId = await new Promise(resolve => {
+                    new maps.StreetViewService().getPanorama({ location: { lat, lng }, radius: 50 }, (result, status) => {
+                        resolve(status === 'OK' ? result?.location?.pano : null);
+                    });
+                });
+                if (revision !== this.lookupRevision) return;
+                if (!panoramaId) {
+                    this.lookupMessage = 'setup.panoramaNotFound';
+                    return;
+                }
+                this.activeRound.panoramaId = panoramaId;
+                if (!this.activeRound.heading) this.activeRound.heading = '0';
+                if (!this.activeRound.pitch) this.activeRound.pitch = '0';
+                this.lookupMessage = 'setup.panoramaFound';
+            } catch (error) {
+                if (revision === this.lookupRevision) this.lookupMessage = 'setup.panoramaNotFound';
+            } finally {
+                if (revision === this.lookupRevision) this.locating = false;
+            }
+        },
         addRound() {
             if (!this.canAdd) return;
             const round = createRound();

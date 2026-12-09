@@ -1,6 +1,6 @@
 'use strict';
 const { createHash } = require('node:crypto');
-const { fail, exact, record, uidValid, requestValid, withinBudget } = require('./policy.cjs');
+const { fail, exact, record, uidValid, isDraftRequest, requestValid, withinBudget } = require('./policy.cjs');
 const { loadValidator } = require('./validator.cjs');
 const canonical = value => JSON.stringify(value, function (key, item) {
   return record(item) ? Object.fromEntries(Object.keys(item).sort().map(name => [name, item[name]])) : item;
@@ -26,11 +26,18 @@ function freshSeed(source, uid, target, validate) {
 function receipt(status, eventId) {
   return { status, eventId, links: { host: `/event/${eventId}/host`, join: `/event/${eventId}/join`, presenter: `/event/${eventId}/present` } };
 }
-function createCreationService({ auth, store, target, validate = loadValidator().validate, budgetMs = 30000 }) {
+function draftSeed(seed, uid, target, validate) {
+  if (seed.hostUid !== uid || seed.public?.formatVersion !== 2) throw fail('invalid-draft');
+  try { return validate({ ...target, event: seed }, target).event; }
+  catch { throw fail('invalid-draft'); }
+}
+function createCreationService({ auth, store, target, organizerUids = [], validate = loadValidator().validate, budgetMs = 30000 }) {
   target = Object.freeze({ projectId: target.projectId, databaseUrl: target.databaseUrl });
+  const organizers = new Set(organizerUids);
   const execute = async (token, input, context) => {
     if (!requestValid(input)) throw fail('invalid-request');
-    input = { ...input };
+    const draft = isDraftRequest(input);
+    input = structuredClone(input);
     let decoded, user;
     try { decoded = await auth.verifyIdToken(token, true); }
     catch { throw fail('unauthenticated'); }
@@ -46,20 +53,28 @@ function createCreationService({ auth, store, target, validate = loadValidator()
     const uid = decoded.uid;
     const eventId = destinationId(target.projectId, uid, input.requestId);
     const selected = { ...target, eventId };
-    const hostUid = await store.readHost(input.sourceEventId);
-    context.active();
-    if (hostUid !== uid) throw fail('source-unavailable');
-    const source = await store.readSource(input.sourceEventId);
-    context.active();
-    const candidate = freshSeed(source, uid, selected, validate);
-    const proposed = { uid, sourceEventId: input.sourceEventId, eventId, seed: candidate, seedDigest: digest(candidate) };
+    const binding = draft ? { kind: 'draft' } : { sourceEventId: input.sourceEventId };
+    let candidate;
+    if (draft) {
+      if (!organizers.has(uid)) throw fail('organizer-required');
+      candidate = draftSeed(input.seed, uid, selected, validate);
+    } else {
+      const hostUid = await store.readHost(input.sourceEventId);
+      context.active();
+      if (hostUid !== uid) throw fail('source-unavailable');
+      const source = await store.readSource(input.sourceEventId);
+      context.active();
+      candidate = freshSeed(source, uid, selected, validate);
+    }
+    const candidateDigest = digest(candidate);
+    const proposed = { uid, ...binding, eventId, seed: candidate, seedDigest: candidateDigest };
     context.writing();
     const reserved = await store.reserve(uid, input.requestId, proposed, context);
     context.active();
     // Stored requests are private, but still validate their binding and schema
     // before allowing them to drive a privileged write or a recovery response.
-    if (!exact(reserved, ['uid', 'sourceEventId', 'eventId', 'seed', 'seedDigest']) || reserved.uid !== uid || reserved.eventId !== eventId) throw fail('request-conflict');
-    if (reserved.sourceEventId !== input.sourceEventId) throw fail('request-conflict');
+    if (!exact(reserved, Object.keys(proposed)) || reserved.uid !== uid || reserved.eventId !== eventId ||
+        (draft ? reserved.kind !== 'draft' || reserved.seedDigest !== candidateDigest : reserved.sourceEventId !== input.sourceEventId)) throw fail('request-conflict');
     let seed;
     try { seed = validate({ ...selected, event: reserved.seed }, selected).event; }
     catch { throw fail('request-conflict'); }
@@ -74,7 +89,7 @@ function createCreationService({ auth, store, target, validate = loadValidator()
       if (!matches(existing)) throw fail('destination-conflict');
       return receipt('already-created', eventId);
     }
-    if (digest(candidate) !== reserved.seedDigest) throw fail('stale-source');
+    if (candidateDigest !== reserved.seedDigest) throw fail('stale-source');
     context.writing();
     const committed = await store.create(eventId, seed, context);
     context.active();

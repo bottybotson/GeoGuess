@@ -1,5 +1,7 @@
 'use strict';
-const { fail, status, ORIGIN, requestValid, withinBudget } = require('./policy.cjs');
+const { fail, status, ORIGIN, isDraftRequest, requestValid, withinBudget } = require('./policy.cjs');
+const REPLAY_BODY_BYTES = 1024;
+const DRAFT_BODY_BYTES = 256 * 1024;
 function readBody(request, context) {
   return new Promise((resolve, reject) => {
     let size = 0, chunks = [], done = false;
@@ -14,19 +16,22 @@ function readBody(request, context) {
     };
     const data = chunk => {
       size += chunk.length;
-      if (size > 1024) finish(fail('payload-too-large'));
+      if (size > DRAFT_BODY_BYTES) finish(fail('payload-too-large'));
       else chunks.push(chunk);
     };
     const end = () => {
-      try { const value = JSON.parse(Buffer.concat(chunks).toString('utf8')); finish(null, value); }
-      catch { finish(fail('invalid-request')); }
+      try {
+        const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if (size > REPLAY_BODY_BYTES && !isDraftRequest(value)) finish(fail('payload-too-large'));
+        else finish(null, value);
+      } catch { finish(fail(size > REPLAY_BODY_BYTES ? 'payload-too-large' : 'invalid-request')); }
       chunks = [];
     };
     const aborted = () => finish(fail('invalid-request'));
     const timeout = () => { try { context.active(); } catch (error) { finish(error); } };
     request.on('data', data); request.once('end', end); request.once('aborted', aborted); request.once('error', aborted);
     context.signal.addEventListener('abort', timeout, { once: true });
-    if (Number(request.headers['content-length']) > 1024) finish(fail('payload-too-large'));
+    if (Number(request.headers['content-length']) > DRAFT_BODY_BYTES) finish(fail('payload-too-large'));
   });
 }
 function createHandler({ getService, origin = ORIGIN, budgetMs = 30000 }) {

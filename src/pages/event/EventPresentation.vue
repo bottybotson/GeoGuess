@@ -42,6 +42,10 @@
                     />
 
                     <template v-if="!eventComplete && currentStandingsReveal">
+                        <RoundRevealImages
+                            v-if="sessionState.phase === 'reveal' && currentStandingsReveal.revealImages"
+                            :key="currentStandingsReveal.roundId" :value="currentStandingsReveal.revealImages"
+                        />
                         <EventGuessMap
                             v-if="mapsLoader"
                             class="event-presentation-page__map"
@@ -101,6 +105,7 @@ import EventJoinQr, { sanitizeJoinUrl } from '@/components/event/EventJoinQr.vue
 import EventRoundResults from '@/components/event/EventRoundResults.vue';
 import EventRoundTimer from '@/components/event/EventRoundTimer.vue';
 import EventGuessMap from '@/components/event/EventGuessMap.vue';
+import RoundRevealImages from '@/components/event/RoundRevealImages.vue';
 import timingView from '@/event/timing-view';
 
 const PHASES = new Set(['lobby', 'ready', 'guessing', 'closed', 'reveal', 'complete']);
@@ -158,7 +163,7 @@ export default {
     name: 'EventPresentation',
     inheritAttrs: false,
     mixins: [timingView, eventLanguage],
-    components: { EventLobbyPresentation, EventJoinQr, EventRoundResults, EventRoundTimer, EventGuessMap },
+    components: { EventLobbyPresentation, EventJoinQr, EventRoundResults, EventRoundTimer, EventGuessMap, RoundRevealImages },
     props: {
         eventId: { type: String, required: true },
         lobbyClient: { type: Object, required: true },

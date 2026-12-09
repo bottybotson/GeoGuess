@@ -1,6 +1,7 @@
 import distance from '@turf/distance';
 import { getScore } from '../utils/game/score';
 import { MAX_WINDOW_MS, validDeadline } from './timing';
+import { canonicalRevealImages } from './reveal-images';
 
 const failure = code => Object.assign(new Error(code), { code });
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
@@ -24,7 +25,10 @@ const resultValid = value => record(value) && nicknameValid(value.nickname) && t
     Number.isInteger(value.totalPoints) && value.totalPoints >= value.points && value.totalPoints <= 100000 &&
     (value.answered ? keys(value, ['nickname', 'answered', 'points', 'totalPoints', 'distance']) && Number.isSafeInteger(value.distance) && value.distance >= 0 :
         keys(value, ['nickname', 'answered', 'points', 'totalPoints']) && value.points === 0);
-const revealValid = (value, id) => keys(value, ['roundId', 'answer', 'results']) && value.roundId === id && coordinate(value.answer) &&
+const optionalImagesValid = value => !own(value, 'revealImages') || canonicalRevealImages(value.revealImages);
+const revealValid = (value, id) => record(value) &&
+    keys(value, ['roundId', 'answer', 'results', ...(own(value, 'revealImages') ? ['revealImages'] : [])]) &&
+    optionalImagesValid(value) && value.roundId === id && coordinate(value.answer) &&
     record(value.results) && Object.keys(value.results).length >= 1 && Object.keys(value.results).length <= 50 &&
     Object.keys(value.results).every(uid => uidValid(uid) && resultValid(value.results[uid]) &&
         value.results[uid].totalPoints <= 5000 * indexOf(id) && (id !== 'r01' || value.results[uid].totalPoints === value.results[uid].points));
@@ -46,8 +50,9 @@ function stateValid(value, count) {
 
 function setupValid(value, id, count) {
     const index = indexOf(id);
-    return keys(value, ['id', 'panoramaId', 'heading', 'pitch', 'answer', 'difficulty',
-        ...(index > 1 ? ['previousRoundId'] : []), ...(index < count ? ['nextRoundId'] : [])]) &&
+    return record(value) && keys(value, ['id', 'panoramaId', 'heading', 'pitch', 'answer', 'difficulty',
+        ...(index > 1 ? ['previousRoundId'] : []), ...(index < count ? ['nextRoundId'] : []),
+        ...(own(value, 'revealImages') ? ['revealImages'] : [])]) && optionalImagesValid(value) &&
         clueValid(clueOf(value), id) && coordinate(value.answer) && Number.isFinite(value.difficulty) && value.difficulty > 0 &&
         (index === 1 || value.previousRoundId === roundAt(index - 1)) && (index === count || value.nextRoundId === roundAt(index + 1));
 }
@@ -214,7 +219,10 @@ export function createSessionClient(database, identity) {
                     // SDK8 requires ordinary objects. Define UID keys without invoking __proto__.
                     Object.defineProperty(results, uid, { value: result, enumerable: true });
                 }
-                changes[`public/rounds/${id}/reveal`] = { roundId: id, answer: setup.answer, results };
+                changes[`public/rounds/${id}/reveal`] = {
+                    roundId: id, answer: setup.answer, results,
+                    ...(setup.revealImages ? { revealImages: setup.revealImages } : {}),
+                };
                 state.phase = 'reveal';
                 state.lastRevealedRoundId = id;
             }

@@ -153,3 +153,55 @@ test('digest ignores insertion order and fresh seed is detached from the source'
   const fresh = freshSeed(source, 'host', selected, loadValidator().validate);
   fresh.private.round.heading = 99; assert.equal(source.private.round.heading, 37);
 });
+
+const organizer = { organizerUids: ['host'] };
+const draftInput = { requestId: input.requestId, seed: seed(2) };
+
+test('an allowlisted organizer can create a first lobby without a replay source', async () => {
+  const f = fixture();
+  f.events.delete('source');
+  const result = await service(f, organizer).create('token', draftInput);
+  assert.equal(result.status, 'created');
+  assert.deepEqual(f.events.get(result.eventId), draftInput.seed);
+  assert.deepEqual(f.events.get(result.eventId).public.state, { phase: 'lobby', roundId: 'r01', revision: 0 });
+  assert.equal(f.calls.some(([method]) => method === 'host' || method === 'source'), false);
+});
+
+test('draft launch denies other password accounts and validates the exact fresh format-2 seed before storage', async () => {
+  for (const options of [{}, { organizerUids: ['another-host'] }]) {
+    const f = fixture();
+    await rejected(service(f, options).create('token', draftInput), 'organizer-required');
+    assert.deepEqual(f.calls.map(([name]) => name), ['verify', 'user']);
+  }
+  for (const change of [event => event.hostUid = 'another-host',
+    event => event.public.state.phase = 'active', event => event.public.state.revision = 2,
+    event => event.guesses = {}, event => event.private.rounds.r01.answer.lat = 100,
+    event => event.private.rounds.r01.extra = true]) {
+    const f = fixture(), request = clone(draftInput);
+    change(request.seed);
+    await rejected(service(f, organizer).create('token', request), 'invalid-draft');
+    assert.equal(f.ledger.size, 0);
+  }
+  await rejected(service(fixture(), organizer).create('token', { ...draftInput, seed: seed() }), 'invalid-draft');
+  await rejected(service(fixture(), organizer).create('token', { ...draftInput, sourceEventId: 'source' }), 'invalid-request');
+});
+
+test('draft launch retries share one immutable destination; editing a snapshot or switching operation requires a new key', async () => {
+  const f = fixture();
+  const results = await Promise.all(Array.from({ length: 5 }, () => service(f, organizer).create('token', draftInput)));
+  assert.equal(results.filter(result => result.status === 'created').length, 1);
+  assert.equal(new Set(results.map(result => result.eventId)).size, 1);
+  const [{ eventId }] = results;
+  f.events.get(eventId).public.state = { phase: 'complete', roundId: 'r02', revision: 12 };
+  assert.equal((await service(f, organizer).create('token', draftInput)).status, 'already-created');
+  const edited = clone(draftInput);
+  edited.seed.public.title = 'Updated title';
+  await rejected(service(f, organizer).create('token', edited), 'request-conflict');
+  await rejected(service(f, organizer).create('token', input), 'request-conflict');
+  const fresh = await service(f, organizer).create('token', { ...edited, requestId: 'b'.repeat(32) });
+  assert.notEqual(fresh.eventId, eventId);
+  assert.equal(f.events.get(eventId).public.title, draftInput.seed.public.title);
+  assert.equal(f.events.get(eventId).public.state.phase, 'complete');
+  assert.equal(f.events.get(fresh.eventId).public.title, edited.seed.public.title);
+  assert.equal(f.events.get(fresh.eventId).public.state.phase, 'lobby');
+});

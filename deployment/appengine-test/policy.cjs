@@ -3,9 +3,9 @@ const PROJECT = 'customgeoguess';
 const DATABASE = 'https://customgeoguess-default-rtdb.europe-west1.firebasedatabase.app';
 const ORIGIN = 'https://customgeoguess.ew.r.appspot.com';
 const status = Object.freeze({
-  'invalid-request': 400, 'method-not-allowed': 405, 'payload-too-large': 413,
+  'invalid-request': 400, 'invalid-draft': 400, 'method-not-allowed': 405, 'payload-too-large': 413,
   'unsupported-media-type': 415, unauthenticated: 401, 'password-host-required': 403,
-  'origin-forbidden': 403, 'source-unavailable': 404, 'invalid-source': 409,
+  'origin-forbidden': 403, 'organizer-required': 403, 'source-unavailable': 404, 'invalid-source': 409,
   'unsupported-source': 409, 'stale-source': 409, 'request-conflict': 409,
   'destination-conflict': 409, 'service-unavailable': 503, 'creation-unconfirmed': 503,
   'not-found': 404,
@@ -15,8 +15,9 @@ const record = value => value !== null && typeof value === 'object' && !Array.is
 const exact = (value, names) => record(value) && Object.keys(value).length === names.length && names.every(name => Object.hasOwn(value, name));
 const uidValid = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const eventIdValid = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(value);
+const isDraftRequest = value => exact(value, ['requestId', 'seed']) && record(value.seed);
 function requestValid(value) {
-  return exact(value, ['sourceEventId', 'requestId']) && eventIdValid(value.sourceEventId) &&
+  return (isDraftRequest(value) || (exact(value, ['sourceEventId', 'requestId']) && eventIdValid(value.sourceEventId))) &&
     typeof value.requestId === 'string' && /^[a-f0-9]{32}$/.test(value.requestId);
 }
 function withinBudget(operation, milliseconds = 30000) {
@@ -40,4 +41,4 @@ function withinBudget(operation, milliseconds = 30000) {
   // and no further write may begin after the request's deadline.
   return Promise.race([Promise.resolve().then(() => operation(context)), timeout]).finally(() => clearTimeout(timer));
 }
-module.exports = { PROJECT, DATABASE, ORIGIN, status, fail, record, exact, uidValid, eventIdValid, requestValid, withinBudget };
+module.exports = { PROJECT, DATABASE, ORIGIN, status, fail, record, exact, uidValid, eventIdValid, isDraftRequest, requestValid, withinBudget };
