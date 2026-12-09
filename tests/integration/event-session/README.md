@@ -9,9 +9,12 @@ all v1 grants and rerun v1 regressions before deployment.
 
 `generate-rules.cjs` expands the bounded phase/revision and s01–s50 completeness
 expressions into the checked-in candidate `rules.json`; there are no loops or
-unsupported `numChildren()` calls in Rules. It reuses the unchanged v1 canonical
-nickname validator. Run `node tests/integration/event-session/generate-rules.cjs`
-from the checkout to reproduce the candidate.
+unsupported `numChildren()` calls in Rules. It reuses the v1 canonical nickname
+validator and generates the reveal-image checks against the trusted setup for
+the current round. Run `node tests/integration/event-session/generate-rules.cjs`
+from the checkout to reproduce the v2 candidate, then run
+`node tests/integration/event-runtime/generate-rules.cjs` to regenerate the
+combined v1/v2 candidate.
 
 Use the existing isolated emulator tool installation described in
 `../event-admission/README.md`: rules-unit-testing 4.0.1, tool Firebase 11.10.0,

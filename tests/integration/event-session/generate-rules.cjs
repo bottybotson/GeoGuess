@@ -60,7 +60,24 @@ const result = JSON.parse(JSON.stringify(v1.public.reveal.results.$uid));
 result['.validate'] = result['.validate'].replaceAll(".child('r1')", '.child($round)').replace("['nickname','answered','points']", "['nickname','answered','points','totalPoints']");
 const prior = `${pub}.child('rounds').child(${setup}.child($round).child('previousRoundId').val()).child('reveal').child('results').child($uid).child('totalPoints')`;
 result.totalPoints = {'.validate': `newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 100000 && (($round == 'r01' && newData.val() == newData.parent().child('points').val()) || ($round != 'r01' && ${prior}.exists() && newData.val() == ${prior}.val() + newData.parent().child('points').val()))`};
-const reveal = {'.read': version, '.write': `${host} && ${validId} && !data.exists() && newData.exists() && ${oldId} == $round && ${phase} == 'closed' && ${changeState}.child('phase').val() == 'reveal' && ${changeState}.child('lastRevealedRoundId').val() == $round && ${atomic}`, '.validate': "newData.hasChildren(['roundId','answer','results'])", roundId:{'.validate':'newData.val() == $round'},answer:JSON.parse(JSON.stringify(v1.public.reveal.answer)),results:{'.validate':v1.public.reveal.results['.validate'],'$uid':result},'$other':{'.validate':false}};
+// Match presence and values against the trusted setup of this round only.
+const setupImages = `${setup}.child($round).child('revealImages')`;
+const imageIndices = ['0', '1', '2'];
+const matchesPresence = (field, source) => `newData.child('${field}').exists() == ${source}.child('${field}').exists()`;
+const revealImages = {
+ '.validate': imageIndices.map(index => matchesPresence(index, setupImages)).join(' && '),
+ '$other': {'.validate': false},
+};
+for (const index of imageIndices) {
+ const source = `${setupImages}.child('${index}')`;
+ const item = {'.validate': `newData.hasChildren(['url','alt']) && ${matchesPresence('caption', source)}`};
+ for (const field of ['url', 'alt', 'caption']) {
+  item[field] = {'.validate': `newData.isString() && newData.val() == ${source}.child('${field}').val()`};
+ }
+ item.$other = {'.validate': false};
+ revealImages[index] = item;
+}
+const reveal = {'.read': version, '.write': `${host} && ${validId} && !data.exists() && newData.exists() && ${oldId} == $round && ${phase} == 'closed' && ${changeState}.child('phase').val() == 'reveal' && ${changeState}.child('lastRevealedRoundId').val() == $round && ${atomic}`, '.validate': `newData.hasChildren(['roundId','answer','results']) && ${matchesPresence('revealImages', `${setup}.child($round)`)}`, roundId:{'.validate':'newData.val() == $round'},answer:JSON.parse(JSON.stringify(v1.public.reveal.answer)),results:{'.validate':v1.public.reveal.results['.validate'],'$uid':result},revealImages,'$other':{'.validate':false}};
 for (const key of ['lat','lng']) reveal.answer[key]['.validate'] = reveal.answer[key]['.validate'].replace(".child('round')", ".child('rounds').child($round)");
 const timing = {'.read':version, '.write':`${host} && ${validId} && ${oldId} == $round && ${phase} == 'guessing' && ${changeState}.child('phase').val() == 'guessing' && ${changeState}.val() == ${old}.val() && newData.exists() && (!data.exists() || newData.child('deadlineMs').val() > data.child('deadlineMs').val())`,'.validate':"newData.hasChildren(['roundId','deadlineMs'])",roundId:{'.validate':'newData.val() == $round'},deadlineMs:JSON.parse(JSON.stringify(v1.public.timing.deadlineMs)),'$other':{'.validate':false}};
 // Snapshot equality is not supported: compare the immutable expected round/revision explicitly.
