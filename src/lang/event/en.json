@@ -194,7 +194,8 @@
     "retry": "Retry Street View",
     "error": "Street View could not be loaded. Check your connection and try again.",
     "unavailable": "This round’s Street View is unavailable.",
-    "loading": "Loading Street View…"
+    "loading": "Loading Street View…",
+    "pickerConfirm": "Use this location and view"
   },
   "setup": {
     "locationMap": "Round location map",
@@ -224,6 +225,10 @@
     "pendingDraft": "Check the launch for “{title}” before launching another lobby.",
     "launchedDraft": "Your lobby is open. Share the join link with guests.",
     "findPanorama": "Find Street View near these coordinates",
+    "openStreetViewPicker": "Choose in Street View",
+    "cancelStreetViewPicker": "Cancel Street View selection",
+    "streetViewSelectionApplied": "Location and camera set for this round.",
+    "streetViewMapPointPending": "Map point selected. Choose in Street View or find a nearby panorama.",
     "locatingPanorama": "Looking for a nearby panorama…",
     "panoramaNotFound": "No panorama was found. Check the coordinates or enter a panorama ID.",
     "panoramaFound": "Preview the nearby panorama and confirm that it matches your chosen location.",
