@@ -194,7 +194,8 @@
     "retry": "Street View erneut laden",
     "error": "Street View konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
     "unavailable": "Street View ist für diese Runde nicht verfügbar.",
-    "loading": "Street View wird geladen…"
+    "loading": "Street View wird geladen…",
+    "pickerConfirm": "Diesen Standort und Blickwinkel übernehmen"
   },
   "setup": {
     "locationMap": "Karte für den Rundenort",
@@ -224,6 +225,10 @@
     "pendingDraft": "Prüfen Sie die Lobby für «{title}», bevor Sie eine weitere öffnen.",
     "launchedDraft": "Ihre Lobby ist geöffnet. Teilen Sie den Beitrittslink mit den Gästen.",
     "findPanorama": "Street View in der Nähe dieser Koordinaten suchen",
+    "openStreetViewPicker": "In Street View auswählen",
+    "cancelStreetViewPicker": "Street-View-Auswahl abbrechen",
+    "streetViewSelectionApplied": "Standort und Blickwinkel für diese Runde übernommen.",
+    "streetViewMapPointPending": "Kartenpunkt ausgewählt. Wähle den Standort in Street View oder suche ein Panorama in der Nähe.",
     "locatingPanorama": "Ein Panorama in der Nähe wird gesucht…",
     "panoramaNotFound": "Es wurde kein Panorama gefunden. Prüfen Sie die Koordinaten oder geben Sie eine Panorama-ID ein.",
     "panoramaFound": "Prüfen Sie in der Vorschau, ob das Panorama zum gewählten Ort passt.",

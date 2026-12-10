@@ -39,7 +39,25 @@
                             gesture-handling="cooperative"
                             @select="selectLocation"
                         />
+                        <p v-if="pendingLocation" role="status">{{ eventText('setup.streetViewMapPointPending') }}</p>
                     </template>
+                    <button
+                        v-if="!streetViewPicker"
+                        type="button"
+                        :disabled="(!selectedLocation && !validPanoramaId) || locating"
+                        @click="openStreetViewPicker"
+                    >{{ eventText('setup.openStreetViewPicker') }}</button>
+                    <p v-if="lookupMessage" role="status">{{ eventText(lookupMessage) }}</p>
+                    <section v-if="streetViewPicker" :aria-label="eventText('setup.openStreetViewPicker')">
+                        <button type="button" @click="closeStreetViewPicker">{{ eventText('setup.cancelStreetViewPicker') }}</button>
+                        <EventPanorama
+                            v-if="streetViewPicker.round"
+                            :round="streetViewPicker.round"
+                            :maps-loader="mapsLoader"
+                            picker
+                            @selection="pickerSelectionHandler"
+                        />
+                    </section>
                 </template>
                 <label :for="fieldId('panoramaId')">{{ eventText('setup.panoramaId') }}</label>
                 <input :id="fieldId('panoramaId')" v-model="activeRound.panoramaId" autocomplete="off" spellcheck="false">
@@ -52,17 +70,16 @@
                 <label :for="fieldId('answerLng')">{{ eventText('setup.answerLng') }}</label>
                 <input :id="fieldId('answerLng')" v-model="activeRound.answerLng" inputmode="decimal" autocomplete="off">
                 <template v-if="adminMode">
-                    <button type="button" :disabled="!validLocation || locating" @click="findPanorama">
+                    <button type="button" :disabled="!selectedLocation || locating || Boolean(streetViewPicker)" @click="findPanorama()">
                         {{ eventText('setup.findPanorama') }}
                     </button>
-                    <p v-if="lookupMessage" role="status">{{ eventText(lookupMessage) }}</p>
                 </template>
                 <label :for="fieldId('difficulty')">{{ eventText('setup.difficulty') }}</label>
                 <input :id="fieldId('difficulty')" v-model="activeRound.difficulty" inputmode="decimal" autocomplete="off">
             </fieldset>
             <RoundRevealImagesEditor v-if="adminMode" :key="activeId" v-model="activeRound.revealImages" />
 
-            <section class="ordered-rounds__preview" aria-labelledby="ordered-preview-title">
+            <section v-if="!streetViewPicker" class="ordered-rounds__preview" aria-labelledby="ordered-preview-title">
                 <h3 id="ordered-preview-title">{{ eventText('setup.roundPreview', { round: activeIndex + 1 }) }}</h3>
                 <p v-if="!previewValid" role="status">{{ eventText('setup.previewRound') }}</p>
                 <EventPanoramaPreview
@@ -84,6 +101,7 @@
 <script>
 import eventLanguage from '@/lang/event-language';
 import EventGuessMap from '@/components/event/EventGuessMap.vue';
+import EventPanorama from '@/components/event/EventPanorama.vue';
 import EventPanoramaPreview from '@/components/event/EventPanoramaPreview.vue';
 import RoundRevealImagesEditor from '@/components/event/RoundRevealImagesEditor.vue';
 import {
@@ -91,10 +109,12 @@ import {
     canAdd, canRemove, moveRound, removeRound,
 } from '@/utils/event/orderedSetup';
 
+const LOOKUP_TIMEOUT_MS = 10000;
+
 export default {
     name: 'OrderedRoundsEditor',
     mixins: [eventLanguage],
-    components: { EventGuessMap, EventPanoramaPreview, RoundRevealImagesEditor },
+    components: { EventGuessMap, EventPanorama, EventPanoramaPreview, RoundRevealImagesEditor },
     props: {
         mapsLoader: { type: Function, required: true },
         initialRows: { type: Array, default: () => [] },
@@ -105,8 +125,8 @@ export default {
             ? this.initialRows.map(row => ({ ...createRound(), ...row, revealImages: (row.revealImages || []).map(image => ({ ...image })) }))
             : [createRound()];
         return {
-            rounds, activeId: rounds[0].localId, MAX_ROUNDS, mapVisible: false,
-            lookupMessage: '', locating: false, lookupRevision: 0,
+            rounds, activeId: rounds[0].localId, MAX_ROUNDS, mapVisible: false, pendingLocation: null,
+            lookupMessage: '', locating: false, lookupRevision: 0, streetViewPicker: null,
         };
     },
     computed: {
@@ -118,6 +138,7 @@ export default {
             return Number.isFinite(lat) && lat >= -90 && lat <= 90 && Number.isFinite(lng) && lng >= -180 && lng <= 180;
         },
         selectedLocation() {
+            if (this.pendingLocation) return this.pendingLocation;
             return this.validLocation ? { lat: this.values.lat, lng: this.values.lng } : null;
         },
         lookupKey() {
@@ -125,9 +146,13 @@ export default {
                 this.activeId, this.activeRound.answerLat, this.activeRound.answerLng, this.activeRound.panoramaId,
             ]) : '';
         },
+        validPanoramaId() {
+            const { panoramaId } = this.values;
+            return typeof panoramaId === 'string' && panoramaId.length > 0 && panoramaId.length <= 512 &&
+                panoramaId.trim() === panoramaId;
+        },
         previewValid() {
-            return this.activeRound && this.values.panoramaId && this.values.panoramaId.length <= 512 &&
-                this.activeRound.panoramaId.trim() === this.activeRound.panoramaId &&
+            return this.validPanoramaId &&
                 Number.isFinite(this.values.heading) && this.values.heading >= 0 && this.values.heading < 360 &&
                 Number.isFinite(this.values.pitch) && this.values.pitch >= -90 && this.values.pitch <= 90;
         },
@@ -139,13 +164,19 @@ export default {
             const key = this.previewKey;
             return choice => this.recordChoice(localId, key, choice);
         },
+        pickerSelectionHandler() {
+            const picker = this.streetViewPicker;
+            return choice => this.applyStreetViewSelection(picker, choice);
+        },
         canAdd() { return canAdd(this.rounds); },
         canRemove() { return canRemove(this.rounds); },
     },
     watch: {
+        previewKey: { sync: true, handler() { this.closeStreetViewPicker(); } },
         lookupKey: {
             sync: true,
             handler() {
+                this.pendingLocation = null;
                 this.lookupRevision += 1;
                 this.locating = false;
                 this.lookupMessage = '';
@@ -163,43 +194,113 @@ export default {
         },
     },
     mounted() { this.emitRows(); },
-    beforeDestroy() { this.lookupRevision += 1; },
+    beforeDestroy() {
+        this.closeStreetViewPicker();
+        this.lookupRevision += 1;
+    },
     methods: {
         isConfirmed,
         fieldId(field) { return `ordered-round-${this.activeRound.localId}-${field}`; },
         emitRows() { this.$emit('change', this.rounds.map(round => ({ ...round }))); },
         selectLocation({ lat, lng }) {
-            this.activeRound.answerLat = String(lat);
-            this.activeRound.answerLng = String(lng);
-            this.activeRound.panoramaId = '';
-            this.activeRound.confirmation = '';
+            this.closeStreetViewPicker();
+            this.lookupRevision += 1;
+            this.locating = false;
+            this.lookupMessage = '';
+            this.pendingLocation = { lat, lng };
         },
-        async findPanorama() {
-            if (!this.validLocation || this.locating) return;
+        openStreetViewPicker() {
+            if (!this.adminMode || this.streetViewPicker || this.locating || (!this.selectedLocation && !this.validPanoramaId)) return;
+            const picker = { localId: this.activeId, key: this.previewKey, round: null };
+            this.streetViewPicker = picker;
+            if (this.validPanoramaId && !this.pendingLocation) {
+                this.setPickerPanorama(picker, this.values.panoramaId);
+                return;
+            }
+            return this.findPanorama(picker);
+        },
+        setPickerPanorama(picker, panoramaId) {
+            const { heading, pitch } = this.values;
+            picker.round = {
+                id: picker.localId,
+                panoramaId,
+                heading: Number.isFinite(heading) && heading >= 0 && heading < 360 ? heading : 0,
+                pitch: Number.isFinite(pitch) && pitch >= -90 && pitch <= 90 ? pitch : 0,
+            };
+            this.lookupMessage = '';
+        },
+        closeStreetViewPicker() {
+            if (!this.streetViewPicker) return;
+            this.streetViewPicker = null;
+            this.lookupRevision += 1;
+            this.locating = false;
+            this.lookupMessage = '';
+        },
+        applyStreetViewSelection(picker, choice) {
+            if (!picker?.round || picker !== this.streetViewPicker ||
+                picker.localId !== this.activeId || picker.key !== this.previewKey || !choice) return;
+            const next = {
+                ...this.activeRound,
+                panoramaId: choice.panoramaId,
+                answerLat: String(choice.lat),
+                answerLng: String(choice.lng),
+                heading: String(choice.heading),
+                pitch: String(choice.pitch),
+            };
+            if (!roundValues(next).valid) return;
+            next.confirmation = confirmationKey(next);
+            this.closeStreetViewPicker();
+            this.rounds.splice(this.activeIndex, 1, next);
+            this.pendingLocation = null;
+            this.lookupMessage = 'setup.streetViewSelectionApplied';
+        },
+        async findPanorama(picker = null) {
+            const location = this.selectedLocation;
+            if (!location || this.locating) return;
             const revision = ++this.lookupRevision;
-            const { lat, lng } = this.values;
             this.locating = true;
             this.lookupMessage = 'setup.locatingPanorama';
-            try {
+            let timeout;
+            const lookup = async () => {
                 const maps = await this.mapsLoader();
-                if (revision !== this.lookupRevision) return;
-                const panoramaId = await new Promise(resolve => {
-                    new maps.StreetViewService().getPanorama({ location: { lat, lng }, radius: 50 }, (result, status) => {
+                if (revision !== this.lookupRevision) return null;
+                return new Promise(resolve => {
+                    new maps.StreetViewService().getPanorama({ location, radius: 50 }, (result, status) => {
                         resolve(status === 'OK' ? result?.location?.pano : null);
                     });
                 });
+            };
+            try {
+                const panoramaId = await Promise.race([
+                    lookup(),
+                    new Promise((_, reject) => {
+                        timeout = setTimeout(() => reject(new Error('Panorama lookup timed out')), LOOKUP_TIMEOUT_MS);
+                    }),
+                ]);
                 if (revision !== this.lookupRevision) return;
-                if (!panoramaId) {
-                    this.lookupMessage = 'setup.panoramaNotFound';
-                    return;
+                if (!panoramaId) throw new Error('Panorama unavailable');
+                if (picker) {
+                    this.setPickerPanorama(picker, panoramaId);
+                } else {
+                    this.activeRound.answerLat = String(location.lat);
+                    this.activeRound.answerLng = String(location.lng);
+                    this.activeRound.panoramaId = panoramaId;
+                    if (!this.activeRound.heading) this.activeRound.heading = '0';
+                    if (!this.activeRound.pitch) this.activeRound.pitch = '0';
+                    this.pendingLocation = null;
+                    this.lookupMessage = 'setup.panoramaFound';
                 }
-                this.activeRound.panoramaId = panoramaId;
-                if (!this.activeRound.heading) this.activeRound.heading = '0';
-                if (!this.activeRound.pitch) this.activeRound.pitch = '0';
-                this.lookupMessage = 'setup.panoramaFound';
             } catch (error) {
-                if (revision === this.lookupRevision) this.lookupMessage = 'setup.panoramaNotFound';
+                if (revision === this.lookupRevision) {
+                    if (picker) this.closeStreetViewPicker();
+                    else {
+                        this.lookupRevision += 1;
+                        this.locating = false;
+                    }
+                    this.lookupMessage = 'setup.panoramaNotFound';
+                }
             } finally {
+                clearTimeout(timeout);
                 if (revision === this.lookupRevision) this.locating = false;
             }
         },
@@ -213,6 +314,7 @@ export default {
         move(index, direction) {
             const moved = moveRound(this.rounds, index, direction);
             if (moved === this.rounds) return;
+            this.closeStreetViewPicker();
             const selectedId = this.activeId;
             this.rounds = moved;
             this.activeId = selectedId;
@@ -221,6 +323,7 @@ export default {
         remove(index) {
             const removed = removeRound(this.rounds, index);
             if (removed === this.rounds) return;
+            this.closeStreetViewPicker();
             this.rounds = removed;
             if (!this.rounds.some(round => round.localId === this.activeId)) {
                 this.activeId = this.rounds[Math.min(index, this.rounds.length - 1)].localId;

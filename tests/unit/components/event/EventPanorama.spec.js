@@ -42,8 +42,56 @@ describe('EventPanorama', () => {
             addressControl: false,
         });
         expect(wrapper.vm.status).toBe('ready');
+        expect(wrapper.find('.event-panorama__confirm').exists()).toBe(false);
+        expect(maps.event.addListener).toHaveBeenCalledTimes(1);
         wrapper.destroy();
         expect(panorama.setVisible).toHaveBeenCalledWith(false);
+    });
+
+    it('confirms the walked-to panorama and current camera only after its coordinates arrive', async () => {
+        const { maps, panorama, listeners } = makeMaps();
+        const first = { pano: round.panoramaId, latLng: { lat: () => 45, lng: () => 8 } };
+        panorama.getPano = jest.fn().mockReturnValue(round.panoramaId);
+        panorama.getLocation = jest.fn().mockReturnValue(undefined);
+        panorama.getPov = jest.fn().mockReturnValue({ heading: 137, pitch: -8 });
+        const wrapper = mount(EventPanorama, { propsData: { round, picker: true, mapsLoader: () => Promise.resolve(maps) } });
+        const confirm = wrapper.find('.event-panorama__confirm');
+        const notify = name => listeners.find(listener => listener.name === name).callback();
+        try {
+            await flushPromises();
+            await wrapper.vm.$nextTick();
+            expect(confirm.element.disabled).toBe(true);
+
+            panorama.getLocation.mockReturnValue(first);
+            notify('position_changed');
+            await wrapper.vm.$nextTick();
+            expect(confirm.element.disabled).toBe(false);
+
+            panorama.getPano.mockReturnValue('walked-to-next-panorama');
+            await confirm.trigger('click');
+            expect(wrapper.emitted('selection')).toBeUndefined();
+            notify('pano_changed');
+            await wrapper.vm.$nextTick();
+            expect(confirm.element.disabled).toBe(true);
+
+            panorama.getLocation.mockReturnValue({ pano: 'walked-to-next-panorama', latLng: { lat: () => 46.25, lng: () => 7.5 } });
+            panorama.getPov.mockReturnValue({ heading: -12.5, pitch: 92 });
+            notify('position_changed');
+            await wrapper.vm.$nextTick();
+            expect(confirm.element.disabled).toBe(true);
+
+            panorama.getPov.mockReturnValue({ heading: -12.5, pitch: 23 });
+            notify('pov_changed');
+            await wrapper.vm.$nextTick();
+            expect(confirm.element.disabled).toBe(false);
+            await confirm.trigger('click');
+            expect(wrapper.emitted('selection')).toEqual([[{
+                panoramaId: 'walked-to-next-panorama', lat: 46.25, lng: 7.5, heading: 347.5, pitch: 23,
+            }]]);
+        } finally {
+            wrapper.destroy();
+        }
+        expect(listeners.every(listener => listener.remove.mock.calls.length === 1)).toBe(true);
     });
 
     it('shows a retry action after a panorama status failure and removes the listener', async () => {
